@@ -34,12 +34,12 @@ authentification JWT et données servies par API (driver mémoire ou MySQL).
 
 ## Démarrage
 
-### Démarrage automatique sous Windows / Laragon
+### Démarrage avec Laragon sous Windows
 
 Avant l'installation, vérifiez que Node.js 22 ou une version ultérieure est
 installée, que `server/.env` est configuré pour MySQL (notamment `DB_PORT`,
 généralement `3306`) et que la base de données de l'application est disponible.
-Laragon doit démarrer MySQL automatiquement. Installez les dépendances une fois,
+Configurez Laragon pour démarrer MySQL. Installez les dépendances une fois,
 depuis la racine du projet :
 
 ```powershell
@@ -47,28 +47,36 @@ npm install
 npm install --prefix server
 ```
 
-Pour démarrer l'application à chaque ouverture de votre session Windows, ouvrez
-PowerShell une seule fois dans le dossier du projet et exécutez :
+Pour configurer le démarrage automatique de l'application avec Laragon, ouvrez
+PowerShell dans le dossier du projet et exécutez :
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\scripts\install-autostart.ps1
+powershell -ExecutionPolicy Bypass -File .\scripts\install-laragon-launcher.ps1
 ```
 
-Cette installation enregistre une tâche Windows et démarre les services tout de
-suite. À chaque ouverture de session par la suite, Laragon démarre MySQL, puis le
-frontend sur `http://localhost:8443` et l'API sur le port `3101`. Un superviseur
-reste actif en arrière-plan, relance les services s'ils s'arrêtent et attend que
-MySQL soit disponible avant de lancer l'API, en utilisant le port défini dans
-`server/.env`. Vous n'aurez plus à lancer les commandes npm. Les journaux de
-démarrage sont conservés dans `logs/`. Il faut ouvrir une session Windows et
-laisser Laragon démarrer MySQL pour que l'application soit accessible. Installez
-le démarrage automatique après avoir placé le projet dans son dossier définitif.
+L'installateur ajoute une commande `autorun` au fichier `usr/Procfile` de
+Laragon et retire l'ancienne tâche Windows d'ouverture de session, si elle
+existe. Il crée aussi le raccourci **Hertz Car Manager avec Laragon** comme
+solution de secours. Après l'installation, redémarrez Laragon une fois pour
+qu'il recharge son `Procfile`. Ensuite, son démarrage normal lance immédiatement
+le superviseur en arrière-plan : le frontend démarre sans attendre MySQL et l'API
+démarre dès que le port `DB_PORT` de `server/.env` (ou `3306` par défaut) répond.
+Les deux services sont lancés en parallèle, sans attendre que le frontend soit
+prêt avant de démarrer l'API. Un seul superviseur peut fonctionner à la fois; il
+vérifie les services toutes les deux secondes et les relance s'ils s'arrêtent.
+L'interface peut s'ouvrir dès que Vite est prêt; les fonctions nécessitant des
+données deviennent disponibles dès que l'API et MySQL sont prêts. Les journaux
+sont conservés dans
+`logs/`. Laragon doit être installé dans `C:\laragon`; sinon, transmettez son
+chemin à l'installateur avec `-LaragonPath`. Le superviseur choisit la version
+la plus récente de Node.js 22 ou ultérieure disponible dans `PATH`, même si
+Laragon fournit une version plus ancienne. Si aucune version compatible n'est
+trouvée, consultez `logs/startup.log` et installez Node.js 22 ou ultérieure.
 
-Pour supprimer le démarrage automatique, exécutez dans PowerShell :
-
-```powershell
-Unregister-ScheduledTask -TaskName "Hertz Car Manager Local" -Confirm:$false
-```
+Pour désactiver le démarrage automatique, retirez l'entrée d'autorun
+**Hertz Car Manager** du fichier `usr/Procfile` de Laragon. Le raccourci de
+secours peut être supprimé séparément. Pour démarrer les services manuellement,
+utilisez les commandes ci-dessous.
 
 ### Démarrage manuel
 

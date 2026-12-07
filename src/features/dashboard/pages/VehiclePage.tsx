@@ -150,6 +150,11 @@ const vehicleStatuses = [
   "SORTIE_DEFINITIVE",
   "RESERVATION",
 ]
+const returnStatuses = [
+  "RETOUR_LOCATION",
+  "RETOUR_GARAGE",
+  "RETOUR_INTERNE",
+]
 const changeableVehicleStatuses = vehicleStatuses.filter(
   (status) => status !== "SORTIE_DEFINITIVE",
 )
@@ -777,7 +782,6 @@ export default function VehiclePage() {
         {selling && (
           <SaleModal
             vehicle={selling}
-            clients={clients}
             commercials={commercials}
             close={() => setSelling(null)}
             saved={async () => {
@@ -806,7 +810,9 @@ function StatusModal({
 }) {
   const [status, setStatus] = useState(vehicle.statut)
   const [observation, setObservation] = useState("")
-  const [kilometrage, setKilometrage] = useState(String(vehicle.kilometrage))
+  const [kilometrage, setKilometrage] = useState(
+    returnStatuses.includes(vehicle.statut) ? "" : String(vehicle.kilometrage),
+  )
   const [garageId, setGarageId] = useState("")
   const [typePassage, setTypePassage] =
     useState<GaragePassageType>("REPARATION")
@@ -879,12 +885,10 @@ function StatusModal({
             ].includes(status)
               ? Number(kilometrage)
               : undefined,
-            kilometrageRetour: [
-              "RETOUR_LOCATION",
-              "RETOUR_GARAGE",
-              "RETOUR_INTERNE",
-            ].includes(status)
-              ? Number(kilometrage)
+            kilometrageRetour: returnStatuses.includes(status)
+              ? kilometrage === ""
+                ? undefined
+                : Number(kilometrage)
               : undefined,
             garageId:
               status === "ENVOI_GARAGE" && garageId
@@ -947,7 +951,15 @@ function StatusModal({
             <span>Nouveau statut</span>
             <select
               value={status}
-              onChange={(event) => setStatus(event.target.value)}
+              onChange={(event) => {
+                const nextStatus = event.target.value
+                setStatus(nextStatus)
+                setKilometrage(
+                  returnStatuses.includes(nextStatus)
+                    ? ""
+                    : String(vehicle.kilometrage),
+                )
+              }}
               required
             >
               {changeableVehicleStatuses.map((value) => (
@@ -998,7 +1010,7 @@ function StatusModal({
                 min="0"
                 value={kilometrage}
                 onChange={(event) => setKilometrage(event.target.value)}
-                required
+                required={!returnStatuses.includes(status)}
               />
             </label>
           )}
@@ -1537,20 +1549,18 @@ function VehicleModal({
 
 function SaleModal({
   vehicle,
-  clients,
   commercials,
   close,
   saved,
 }: {
   vehicle: Vehicle
-  clients: ClientOption[]
   commercials: CommercialOption[]
   close: () => void
   saved: () => Promise<void>
 }) {
   const [form, setForm] = useState({
     numeroVente: `VTE-${new Date().getFullYear()}-${String(Date.now()).slice(-3)}`,
-    acheteurId: "",
+    acheteur: "",
     dateVente: localDateTime(),
     prixVente: "0",
     fraisVente: "0",
@@ -1566,8 +1576,11 @@ function SaleModal({
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const [confirming, setConfirming] = useState(false)
-  const set = (key: keyof typeof form, value: string) =>
+  const [acheteurClientId, setAcheteurClientId] = useState<number | null>(null)
+  const set = (key: keyof typeof form, value: string) => {
     setForm((current) => ({ ...current, [key]: value }))
+    if (key === "acheteur") setAcheteurClientId(null)
+  }
 
   const submit = async (event: FormEvent) => {
     event.preventDefault()
@@ -1578,12 +1591,22 @@ function SaleModal({
     setSaving(true)
     setError(null)
     try {
+      let acheteurId = acheteurClientId
+      if (acheteurId === null) {
+        const client = await apiFetch<{ id: number }>("/api/clients", {
+          method: "POST",
+          body: { nom: form.acheteur.trim(), type: "Particulier" },
+        })
+        acheteurId = client.id
+        setAcheteurClientId(acheteurId)
+      }
+
       await apiFetch("/api/vehicules/ventes", {
         method: "POST",
         body: {
           numeroVente: form.numeroVente,
           vehiculeId: vehicle.id,
-          acheteurId: Number(form.acheteurId),
+          acheteurId,
           dateVente: form.dateVente,
           prixVente: Number(form.prixVente),
           fraisVente: Number(form.fraisVente),
@@ -1636,15 +1659,12 @@ function SaleModal({
             </label>
             <label>
               <span>Acheteur *</span>
-              <SearchableSelect
+              <input
                 required
-                value={form.acheteurId}
-                onChange={(value) => set("acheteurId", value)}
-                options={clients.map((client) => ({
-                  value: String(client.id),
-                  label: client.nom,
-                }))}
-                placeholder="Rechercher un acheteur…"
+                maxLength={150}
+                value={form.acheteur}
+                onChange={(event) => set("acheteur", event.target.value)}
+                placeholder="Saisir le nom de l’acheteur"
               />
             </label>
             <label>

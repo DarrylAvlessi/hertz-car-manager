@@ -315,8 +315,6 @@ export default function LocationsPage() {
 
   const [prolongationConfirmed, setProlongationConfirmed] = useState(false)
 
-  const [completionModalOpen, setCompletionModalOpen] = useState(false)
-
   const [importingCsv, setImportingCsv] = useState(false)
   const [pendingImport, setPendingImport] = useState<{
     csv: string
@@ -416,15 +414,6 @@ export default function LocationsPage() {
       return
     }
 
-    if (
-      form.statut === "TERMINEE" &&
-      (form.kmRetour === "" || Number(form.kmRetour) < Number(form.kmDepart))
-    ) {
-      setCompletionModalOpen(true)
-      setError("Saisissez le kilométrage de retour avant d'enregistrer.")
-      return
-    }
-
     try {
       const body = {
         reference: form.reference || null,
@@ -441,11 +430,16 @@ export default function LocationsPage() {
 
         dateFin: form.dateFin,
 
+        dateRetourReelle: form.dateRetourReelle || null,
+
         montant: Number(form.montant),
 
         statut: form.statut,
 
-        kmRetour: form.statut === "TERMINEE" ? Number(form.kmRetour) : null,
+        kmRetour:
+          form.statut === "TERMINEE" && form.kmRetour !== ""
+            ? Number(form.kmRetour)
+            : null,
 
         ...(prolongation &&
           prolongationConfirmed && {
@@ -617,8 +611,6 @@ export default function LocationsPage() {
     setProlongation(null)
 
     setProlongationConfirmed(false)
-
-    setCompletionModalOpen(false)
   }
 
   const downloadCsvTemplate = () => {
@@ -1527,18 +1519,31 @@ export default function LocationsPage() {
                   type="datetime-local"
                   required
                   value={form.dateFin.replace(" ", "T").slice(0, 16)}
-                  onChange={(e) =>
-                    setForm({ ...form, dateFin: e.target.value })
-                  }
+                  onChange={(e) => {
+                    const dateFin = e.target.value
+                    setForm({
+                      ...form,
+                      dateFin,
+                      dateRetourReelle:
+                        form.statut === "TERMINEE" &&
+                        (!form.dateRetourReelle ||
+                          form.dateRetourReelle === form.dateFin)
+                          ? dateFin
+                          : form.dateRetourReelle,
+                    })
+                  }}
                 />
               </label>
               {editing && (
                 <label>
-                  <span>Date et heure du retour réel</span>
+                  <span>Date et heure du retour réel (facultatif)</span>
                   <input
                     type="datetime-local"
                     value={form.dateRetourReelle}
-                    readOnly
+                    disabled={form.statut !== "TERMINEE"}
+                    onChange={(e) =>
+                      setForm({ ...form, dateRetourReelle: e.target.value })
+                    }
                   />
                 </label>
               )}
@@ -1573,13 +1578,9 @@ export default function LocationsPage() {
 
                       dateRetourReelle:
                         statut === "TERMINEE"
-                          ? form.dateRetourReelle || now
+                          ? form.dateRetourReelle || form.dateFin
                           : "",
                     })
-
-                    if (statut === "TERMINEE") {
-                      setCompletionModalOpen(true)
-                    }
 
                     setProlongationConfirmed(false)
 
@@ -1620,65 +1621,6 @@ export default function LocationsPage() {
               <button className="primary small">Enregistrer</button>
             </div>
           </form>
-          {completionModalOpen && form.statut === "TERMINEE" && (
-            <div className="modal-backdrop">
-              <form
-                className="modal"
-                onSubmit={(event) => {
-                  event.preventDefault()
-                  if (
-                    !form.kmRetour ||
-                    Number(form.kmRetour) < Number(form.kmDepart)
-                  ) {
-                    setError("Saisissez un kilométrage de retour valide.")
-                    return
-                  }
-                  setError(null)
-                  setCompletionModalOpen(false)
-                }}
-              >
-                <button
-                  className="modal-close"
-                  type="button"
-                  onClick={() => setCompletionModalOpen(false)}
-                  aria-label="Fermer"
-                >
-                  <Icon name="close" />
-                </button>
-                <p className="kicker">RETOUR DE LOCATION</p>
-                <h2>Renseigner le kilométrage de retour</h2>
-                <p>
-                  Kilométrage au départ :{" "}
-                  <strong>{form.kmDepart || "Non renseigné"} km</strong>
-                </p>
-                <label>
-                  <span>Kilométrage de retour</span>
-                  <input
-                    type="number"
-                    min={form.kmDepart}
-                    value={form.kmRetour}
-                    onChange={(event) =>
-                      setForm({ ...form, kmRetour: event.target.value })
-                    }
-                    required
-                    autoFocus
-                  />
-                </label>
-                <div className="modal-actions">
-                  <button
-                    type="button"
-                    className="secondary"
-                    onClick={() => setCompletionModalOpen(false)}
-                  >
-                    Annuler
-                  </button>
-                  <button className="primary small" type="submit">
-                    Valider
-                  </button>
-                </div>
-              </form>
-            </div>
-          )}
         </div>
       )}
       {prolongation && form && !prolongationConfirmed && (

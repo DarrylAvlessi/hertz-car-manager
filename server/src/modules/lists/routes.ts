@@ -175,12 +175,13 @@ const RESERVATION_CSV_HEADERS = [
   "Statut de la facturation",
 ]
 
-function parseLocationCsvTime(value: string, endOfDay = false): string | null {
+function parseLocationCsvTime(value: string): string | null {
   const text = value
     .normalize("NFKC")
     .replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, "")
     .trim()
-  if (!text) return endOfDay ? "23:59:59" : "00:00:00"
+  // A date-only end is exclusive, allowing the next location to start that day.
+  if (!text) return "00:00:00"
 
   if (/^(?:0(?:\.\d+)?|0?\.\d+)$/.test(text)) {
     const serial = Number(text)
@@ -379,7 +380,7 @@ function parseLocationCsv(
     const startDate = parseCsvDate(rawStartDate)
     const startTime = parseLocationCsvTime(rawStartTime)
     const endDate = parseCsvDate(rawEndDate)
-    const endTime = parseLocationCsvTime(rawEndTime, true)
+    const endTime = parseLocationCsvTime(rawEndTime)
     const start =
       startDate && startTime ? `${startDate.slice(0, 10)}T${startTime}` : null
     const end = endDate && endTime ? `${endDate.slice(0, 10)}T${endTime}` : null
@@ -1099,6 +1100,8 @@ export function listsRouter(repos: Repositories, env: Env): Router {
 
     dateFin: z.string().trim().min(10).max(25),
 
+    dateRetourReelle: z.string().trim().max(25).nullable().optional(),
+
     kmRetour: z.number().int().min(0).nullable().optional(),
 
     montant: z.number().min(0).optional(),
@@ -1144,16 +1147,7 @@ export function listsRouter(repos: Repositories, env: Env): Router {
       .optional(),
   })
 
-  const locationSchema = locationSchemaBase.superRefine((value, context) => {
-    if (value.statut === "TERMINEE" && value.kmRetour == null) {
-      context.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ["kmRetour"],
-        message:
-          "Le kilométrage de retour est obligatoire pour une location terminée.",
-      })
-    }
-  })
+  const locationSchema = locationSchemaBase
 
   const sousLocationUpdateSchema = z
     .object({
@@ -1351,7 +1345,7 @@ export function listsRouter(repos: Repositories, env: Env): Router {
       } catch (error) {
         if (isForeignKeyError(error)) {
           throw conflict(
-            "Ce commercial est associé à des données historiques (locations, réservations, affaires perdues ou sorties internes) et ne peut pas être supprimé définitivement.",
+            "La suppression du commercial et de ses données associées a été annulée.",
           )
         }
         throw error
@@ -1797,9 +1791,14 @@ export function listsRouter(repos: Repositories, env: Env): Router {
               input.dateFin,
             ),
           ])
-          if (overlapping.length > 0) {
+          const conflictingLocation = overlapping[0]
+          if (conflictingLocation) {
+            const conflictingEnd =
+              conflictingLocation.dateRetourReelle ??
+              conflictingLocation.dateFin
             errors.push(
-              `Ligne ${input.line} : le véhicule est déjà réservé sur cette période.`,
+              `Ligne ${input.line} : chevauchement avec la location ${conflictingLocation.reference} ` +
+                `du ${conflictingLocation.dateDebut} au ${conflictingEnd}.`,
             )
           }
           if (maintenance.length > 0) {
@@ -1878,6 +1877,8 @@ export function listsRouter(repos: Repositories, env: Env): Router {
                 type: input.type,
                 dateDebut: input.dateDebut,
                 dateFin: input.dateFin,
+                dateRetourReelle:
+                  input.statut === "TERMINEE" ? input.dateFin : null,
                 montant: input.montant,
                 statut: input.statut,
                 observation: input.observation,

@@ -11,6 +11,7 @@ import {
   normalizeCsvHeader,
   normalizeCsvLookup,
   parseCsvDocument,
+  parseCsvDate as parseSharedCsvDate,
 } from "../../lib/csv.js"
 
 import {
@@ -353,33 +354,12 @@ const vehicleCsvSchema = z.object({
   csv: z.string().min(1).max(1_000_000),
 })
 
-function parseCsvDate(value: string): string | null {
-  const trimmed = value.trim()
-
-  if (!trimmed) return null
-
-  const match = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(trimmed)
-
-  const isoMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(trimmed)
-
-  const year = match ? Number(match[3]) : isoMatch ? Number(isoMatch[1]) : NaN
-
-  const month = match ? Number(match[2]) : isoMatch ? Number(isoMatch[2]) : NaN
-
-  const day = match ? Number(match[1]) : isoMatch ? Number(isoMatch[3]) : NaN
-
-  const date = new Date(Date.UTC(year, month - 1, day))
-
-  if (
-    Number.isNaN(date.getTime()) ||
-    date.getUTCFullYear() !== year ||
-    date.getUTCMonth() !== month - 1 ||
-    date.getUTCDate() !== day
-  ) {
+function parseVehicleCsvDate(value: string): string | null {
+  const parsed = parseSharedCsvDate(value)
+  if (parsed === null && value.trim()) {
     throw new Error("date invalide (attendu J/M/AAAA ou JJ/MM/AAAA)")
   }
-
-  return `${String(year).padStart(4, "0")}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`
+  return parsed?.slice(0, 10) ?? null
 }
 
 function parseCsvFuel(value: string): VehiculeInput["carburant"] {
@@ -668,7 +648,7 @@ function parseVehicleCsv(
     }
 
     try {
-      dateMiseEnService = parseCsvDate(values[8]!)
+      dateMiseEnService = parseVehicleCsvDate(values[8]!)
     } catch (error) {
       rowErrors.push(
         `date de mise en service : ${
@@ -678,7 +658,7 @@ function parseVehicleCsv(
     }
 
     try {
-      dateProchaineVisiteTechnique = parseCsvDate(values[9]!)
+      dateProchaineVisiteTechnique = parseVehicleCsvDate(values[9]!)
     } catch (error) {
       rowErrors.push(
         `prochaine visite technique : ${
@@ -688,7 +668,7 @@ function parseVehicleCsv(
     }
 
     try {
-      dateExpirationAssurance = parseCsvDate(values[10]!)
+      dateExpirationAssurance = parseVehicleCsvDate(values[10]!)
     } catch (error) {
       rowErrors.push(
         `expiration assurance : ${
@@ -971,6 +951,23 @@ export function vehiculesRouter(repos: Repositories, env: Env): Router {
         !(await repos.commerciaux.get(req.body.commercialId))
       ) {
         throw notFound("Commercial introuvable")
+      }
+
+      if (req.body.statut === "RETOUR_LOCATION") {
+        const locations = await repos.locations.list()
+        const hasActiveLocation = locations.some(
+          (location) =>
+            location.vehiculeId === id &&
+            ["EN_COURS", "EN_RETARD", "EN_PROLONGATION"].includes(
+              location.statut,
+            ),
+        )
+
+        if (!hasActiveLocation) {
+          throw conflict(
+            "Aucune location active ne peut être clôturée pour ce véhicule.",
+          )
+        }
       }
 
       const movement = await repos.mouvements.changeVehicleStatus({

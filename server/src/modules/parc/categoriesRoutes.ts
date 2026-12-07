@@ -341,13 +341,13 @@ export function parcRouter(repos: Repositories, env: Env): Router {
       const id = Number(req.params.id)
       const current = await repos.passagesGarage.get(id)
       if (!current) throw notFound("Passage garage introuvable")
-      if (req.body.statut === "TERMINEE") {
-        if (req.body.kmSortie === undefined || req.body.kmSortie === null) {
-          throw badRequest("Le kilométrage de retour est obligatoire pour terminer le passage.")
-        }
-        if (current.kmEntree !== null && req.body.kmSortie < current.kmEntree) {
-          throw badRequest("Le kilométrage de retour ne peut pas être inférieur au kilométrage d'entrée.")
-        }
+      if (
+        req.body.statut === "TERMINEE" &&
+        req.body.kmSortie != null &&
+        current.kmEntree !== null &&
+        req.body.kmSortie < current.kmEntree
+      ) {
+        throw badRequest("Le kilométrage de retour ne peut pas être inférieur au kilométrage d'entrée.")
       }
       if (req.body.vehiculeId !== undefined && !(await repos.vehicules.get(req.body.vehiculeId))) throw notFound("Véhicule introuvable")
       if (req.body.garageId !== undefined && !(await repos.garages.get(req.body.garageId))) throw notFound("Garage introuvable")

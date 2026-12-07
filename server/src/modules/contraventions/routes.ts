@@ -18,6 +18,7 @@ import {
   normalizeCsvHeader,
   normalizeCsvLookup,
   normalizeCsvName,
+  parseCsvDate as parseSharedCsvDate,
   parseCsvDocument,
 } from "../../lib/csv.js"
 
@@ -133,88 +134,8 @@ const CSV_HEADERS = [
   "Date du recouvrement",
 ]
 
-const FRENCH_MONTHS: Record<string, number> = {
-  janvier: 1,
-
-  fevrier: 2,
-
-  mars: 3,
-
-  avril: 4,
-
-  mai: 5,
-
-  juin: 6,
-
-  juillet: 7,
-
-  aout: 8,
-
-  septembre: 9,
-
-  octobre: 10,
-
-  novembre: 11,
-
-  decembre: 12,
-}
-
 function parseCsvDate(value: string): string | null {
-  const text = value.trim()
-
-  if (!text) return null
-
-  const iso = text.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/)
-
-  const numeric = text.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/)
-
-  let year: number
-
-  let month: number
-
-  let day: number
-
-  if (iso) {
-    year = Number(iso[1])
-
-    month = Number(iso[2])
-
-    day = Number(iso[3])
-  } else if (numeric) {
-    day = Number(numeric[1])
-
-    month = Number(numeric[2])
-
-    year = Number(numeric[3])
-  } else {
-    const normalized = normalizeCsvLookup(text)
-
-      .toLowerCase()
-
-      .replace(/^(lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)\s+/, "")
-
-    const words = normalized.match(/^(\d{1,2})\s+([a-z]+)\s+(\d{4})$/)
-
-    if (!words) return null
-
-    day = Number(words[1])
-
-    month = FRENCH_MONTHS[words[2]!] ?? 0
-
-    year = Number(words[3])
-  }
-
-  const date = new Date(Date.UTC(year, month - 1, day))
-
-  if (
-    date.getUTCFullYear() !== year ||
-    date.getUTCMonth() !== month - 1 ||
-    date.getUTCDate() !== day
-  ) {
-    return null
-  }
-
-  return `${String(year).padStart(4, "0")}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`
+  return parseSharedCsvDate(value)?.slice(0, 10) ?? null
 }
 
 function parseAmount(value: string): number | null {

@@ -194,7 +194,7 @@ async function assertVehicleAvailable(
       WHERE id_vehicule = ?
         AND statut IN ('EN_COURS', 'EN_RETARD', 'EN_PROLONGATION')
         AND DATE(date_debut) <= ?
-        AND DATE(GREATEST(COALESCE(date_retour_reelle, date_fin_prevue), CURRENT_DATE)) >= ?
+        AND DATE(COALESCE(date_retour_reelle, GREATEST(date_fin_prevue, CURRENT_DATE))) >= ?
       LIMIT 1`,
 
     [vehiculeId, fin, debut],
@@ -1349,13 +1349,13 @@ class MysqlPassageGarageRepo implements PassageGarageRepo {
         return null
       }
 
-      if (input.statut === "TERMINEE") {
-        if (input.kmSortie === undefined || input.kmSortie === null) {
-          throw badRequest("Le kilométrage de retour est obligatoire pour terminer le passage.")
-        }
-        if (current.km_entree !== null && input.kmSortie < num(current.km_entree)) {
-          throw badRequest("Le kilométrage de retour ne peut pas être inférieur au kilométrage d'entrée.")
-        }
+      if (
+        input.statut === "TERMINEE" &&
+        input.kmSortie != null &&
+        current.km_entree !== null &&
+        input.kmSortie < num(current.km_entree)
+      ) {
+        throw badRequest("Le kilométrage de retour ne peut pas être inférieur au kilométrage d'entrée.")
       }
 
       const columns: Array<[keyof PassageGarageInput, string]> = [
@@ -1448,14 +1448,16 @@ class MysqlPassageGarageRepo implements PassageGarageRepo {
         if (!returnMovements[0]) {
           throw new Error("Le mouvement de retour du garage n'a pas été créé.")
         }
-        await connection.query(
-          "UPDATE mouvement_vehicule SET kilometrage = ? WHERE id_mouvement = ?",
-          [input.kmSortie, num(returnMovements[0].id)],
-        )
-        await connection.query(
-          "UPDATE vehicule SET kilometrage = GREATEST(kilometrage, ?) WHERE id_vehicule = ?",
-          [input.kmSortie, num(current.id_vehicule)],
-        )
+        if (input.kmSortie != null) {
+          await connection.query(
+            "UPDATE mouvement_vehicule SET kilometrage = ? WHERE id_mouvement = ?",
+            [input.kmSortie, num(returnMovements[0].id)],
+          )
+          await connection.query(
+            "UPDATE vehicule SET kilometrage = GREATEST(kilometrage, ?) WHERE id_vehicule = ?",
+            [input.kmSortie, num(current.id_vehicule)],
+          )
+        }
 
         if (current.statut !== "TERMINEE") {
           const [repairRows] = (await connection.query(
@@ -2703,12 +2705,367 @@ class MysqlCommercialRepo implements CommercialRepo {
   }
 
   async remove(id: number): Promise<boolean> {
-    const [result] = await this.pool.query(
-      "DELETE FROM commercial WHERE id_commercial = ?",
-      [id],
-    )
+    const connection = await this.pool.getConnection()
 
-    return (result as { affectedRows: number }).affectedRows > 0
+    try {
+      await connection.beginTransaction()
+
+      const commercial = await query<Row>(
+        connection,
+        "SELECT id_commercial FROM commercial WHERE id_commercial = ? FOR UPDATE",
+        [id],
+      )
+      if (!commercial[0]) {
+        await connection.rollback()
+        return false
+      }
+
+      const selectIds = async (sql: string, params: unknown[] = []) =>
+        (await query<Row>(connection, sql, params)).map((row) => num(row.id))
+      const deleteIds = async (
+        table: string,
+        column: string,
+        ids: number[],
+      ) => {
+        if (ids.length > 0) {
+          await connection.query(
+            `DELETE FROM ${table} WHERE ${column} IN (?)`,
+            [ids],
+          )
+        }
+      }
+
+      const reservationIds = await selectIds(
+        "SELECT id_reservation AS id FROM reservation WHERE id_commercial = ?",
+        [id],
+      )
+      const locationRows = await query<Row>(
+        connection,
+        `SELECT id_location AS id, id_vehicule AS vehicleId
+           FROM location
+          WHERE id_commercial = ?
+             OR id_reservation IN (
+               SELECT id_reservation FROM reservation WHERE id_commercial = ?
+             )`,
+        [id, id],
+      )
+      const locationIds = locationRows.map((row) => num(row.id))
+      const subLocationRows = await query<Row>(
+        connection,
+        `SELECT id_sous_location AS id,
+                id_vehicule_sous_location AS vehicleId
+           FROM sous_location
+          WHERE id_commercial = ?`,
+        [id],
+      )
+      const subLocationIds = subLocationRows.map((row) => num(row.id))
+      const affectedSubVehicleIds = new Set<number>()
+      for (const row of subLocationRows) {
+        const vehicleId = numNull(row.vehicleId)
+        if (vehicleId !== null) affectedSubVehicleIds.add(vehicleId)
+      }
+      const affairIds = await selectIds(
+        `SELECT id_affaire AS id
+           FROM affaire_perdue
+          WHERE id_commercial = ?
+             OR id_reservation IN (
+               SELECT id_reservation FROM reservation WHERE id_commercial = ?
+             )`,
+        [id, id],
+      )
+      const reportIds = await selectIds(
+        "SELECT id_rapport AS id FROM rapport WHERE id_commercial = ?",
+        [id],
+      )
+      const saleRows = await query<Row>(
+        connection,
+        `SELECT id_mouvement AS movementId, id_vehicule AS vehicleId
+           FROM vente_vehicule
+          WHERE id_commercial = ?`,
+        [id],
+      )
+      const internalExitRows = await query<Row>(
+        connection,
+        `SELECT id_mouvement_depart AS departureId,
+                id_mouvement_retour AS returnId
+           FROM sortie_interne
+          WHERE id_commercial = ?`,
+        [id],
+      )
+
+      const movementConditions = [
+        "id_commercial = ?",
+        "id_validateur = ?",
+      ]
+      const movementParams: unknown[] = [id, id]
+      if (locationIds.length > 0) {
+        movementConditions.push("id_location IN (?)")
+        movementParams.push(locationIds)
+      }
+      if (subLocationIds.length > 0) {
+        movementConditions.push("id_sous_location IN (?)")
+        movementParams.push(subLocationIds)
+      }
+      const movementRows = await query<Row>(
+        connection,
+        `SELECT id_mouvement AS id, id_mouvement_depart AS departureId,
+                id_vehicule AS vehicleId
+           FROM mouvement_vehicule
+          WHERE ${movementConditions.join(" OR ")}`,
+        movementParams,
+      )
+
+      const movementIds = new Set<number>()
+      const affectedVehicleIds = new Set<number>()
+      for (const row of locationRows) {
+        const vehicleId = numNull(row.vehicleId)
+        if (vehicleId !== null) affectedVehicleIds.add(vehicleId)
+      }
+      for (const row of [...movementRows, ...saleRows]) {
+        const movementId = numNull(row.id ?? row.movementId)
+        if (movementId !== null) movementIds.add(movementId)
+        const departureId = numNull(row.departureId)
+        if (departureId !== null) movementIds.add(departureId)
+        const vehicleId = numNull(row.vehicleId)
+        if (vehicleId !== null) affectedVehicleIds.add(vehicleId)
+      }
+      for (const row of internalExitRows) {
+        const departureId = numNull(row.departureId)
+        const returnId = numNull(row.returnId)
+        if (departureId !== null) movementIds.add(departureId)
+        if (returnId !== null) movementIds.add(returnId)
+      }
+
+      if (movementIds.size > 0) {
+        const candidates = [...movementIds]
+        const pairedRows = await query<Row>(
+          connection,
+          `SELECT id_mouvement AS id,
+                  id_mouvement_depart AS departureId,
+                  id_vehicule AS vehicleId
+             FROM mouvement_vehicule
+            WHERE id_mouvement IN (?) OR id_mouvement_depart IN (?)`,
+          [candidates, candidates],
+        )
+        for (const row of pairedRows) {
+          movementIds.add(num(row.id))
+          const departureId = numNull(row.departureId)
+          if (departureId !== null) movementIds.add(departureId)
+          const vehicleId = numNull(row.vehicleId)
+          if (vehicleId !== null) affectedVehicleIds.add(vehicleId)
+        }
+      }
+
+      const contraventionConditions = ["id_commercial = ?"]
+      const contraventionParams: unknown[] = [id]
+      if (locationIds.length > 0) {
+        contraventionConditions.push("id_location IN (?)")
+        contraventionParams.push(locationIds)
+      }
+      if (movementIds.size > 0) {
+        contraventionConditions.push("id_mouvement IN (?)")
+        contraventionParams.push([...movementIds])
+      }
+      const contraventionIds = await selectIds(
+        `SELECT id_contravention AS id
+           FROM contravention
+          WHERE ${contraventionConditions.join(" OR ")}`,
+        contraventionParams,
+      )
+
+      const relatedSalesConditions = ["id_commercial = ?"]
+      const relatedSalesParams: unknown[] = [id]
+      if (movementIds.size > 0) {
+        relatedSalesConditions.push("id_mouvement IN (?)")
+        relatedSalesParams.push([...movementIds])
+      }
+      const relatedSalesRows = await query<Row>(
+        connection,
+        `SELECT id_facture AS invoiceId
+           FROM vente_vehicule
+          WHERE ${relatedSalesConditions.join(" OR ")}`,
+        relatedSalesParams,
+      )
+
+      const documentConditions: string[] = []
+      const documentParams: unknown[] = []
+      for (const [column, values] of [
+        ["id_reservation", reservationIds],
+        ["id_location", locationIds],
+        ["id_contravention", contraventionIds],
+        ["id_rapport", reportIds],
+      ] as const) {
+        if (values.length > 0) {
+          documentConditions.push(`${column} IN (?)`)
+          documentParams.push(values)
+        }
+      }
+      if (documentConditions.length > 0) {
+        await connection.query(
+          `DELETE FROM document WHERE ${documentConditions.join(" OR ")}`,
+          documentParams,
+        )
+      }
+
+      const paymentConditions = ["id_commercial = ?"]
+      const paymentParams: unknown[] = [id]
+      if (reservationIds.length > 0) {
+        paymentConditions.push("id_reservation IN (?)")
+        paymentParams.push(reservationIds)
+      }
+      if (locationIds.length > 0) {
+        paymentConditions.push("id_location IN (?)")
+        paymentParams.push(locationIds)
+      }
+      await connection.query(
+        `DELETE FROM paiement WHERE ${paymentConditions.join(" OR ")}`,
+        paymentParams,
+      )
+
+      const invoiceIds = new Set<number>()
+      for (const row of relatedSalesRows) {
+        const invoiceId = numNull(row.invoiceId)
+        if (invoiceId !== null) invoiceIds.add(invoiceId)
+      }
+      if (locationIds.length > 0) {
+        const locationInvoiceIds = await selectIds(
+          "SELECT DISTINCT id_facture AS id FROM ligne_facture WHERE id_location IN (?)",
+          [locationIds],
+        )
+        for (const invoiceId of locationInvoiceIds) invoiceIds.add(invoiceId)
+        await deleteIds("ligne_facture", "id_location", locationIds)
+      }
+
+      await connection.query(
+        "DELETE FROM prolongation_location WHERE id_commercial = ?",
+        [id],
+      )
+
+      const relanceConditions = ["id_commercial = ?"]
+      const relanceParams: unknown[] = [id]
+      if (affairIds.length > 0) {
+        relanceConditions.push("id_affaire IN (?)")
+        relanceParams.push(affairIds)
+      }
+      await connection.query(
+        `DELETE FROM relance WHERE ${relanceConditions.join(" OR ")}`,
+        relanceParams,
+      )
+      await deleteIds("affaire_perdue", "id_affaire", affairIds)
+      await deleteIds("contravention", "id_contravention", contraventionIds)
+      await connection.query(
+        "DELETE FROM rapport WHERE id_commercial = ?",
+        [id],
+      )
+
+      const internalExitConditions = ["id_commercial = ?"]
+      const internalExitParams: unknown[] = [id]
+      if (movementIds.size > 0) {
+        internalExitConditions.push(
+          "id_mouvement_depart IN (?)",
+          "id_mouvement_retour IN (?)",
+        )
+        internalExitParams.push([...movementIds], [...movementIds])
+      }
+      await connection.query(
+        `DELETE FROM sortie_interne
+          WHERE ${internalExitConditions.join(" OR ")}`,
+        internalExitParams,
+      )
+      await connection.query(
+        `DELETE FROM vente_vehicule
+          WHERE ${relatedSalesConditions.join(" OR ")}`,
+        relatedSalesParams,
+      )
+
+      const emptyInvoiceIds =
+        invoiceIds.size === 0
+          ? []
+          : await selectIds(
+              `SELECT f.id_facture AS id
+                 FROM facture f
+                WHERE f.id_facture IN (?)
+                  AND NOT EXISTS (
+                    SELECT 1 FROM ligne_facture lf
+                     WHERE lf.id_facture = f.id_facture
+                  )
+                  AND NOT EXISTS (
+                    SELECT 1 FROM vente_vehicule v
+                     WHERE v.id_facture = f.id_facture
+                  )`,
+              [[...invoiceIds]],
+            )
+      if (emptyInvoiceIds.length > 0) {
+        await deleteIds("document", "id_facture", emptyInvoiceIds)
+        await deleteIds("paiement", "id_facture", emptyInvoiceIds)
+        await deleteIds("facture", "id_facture", emptyInvoiceIds)
+      }
+
+      if (movementIds.size > 0) {
+        const ids = [...movementIds]
+        await connection.query(
+          "DELETE FROM mouvement_vehicule WHERE id_mouvement_depart IN (?)",
+          [ids],
+        )
+        await deleteIds("mouvement_vehicule", "id_mouvement", ids)
+      }
+      await deleteIds("location", "id_location", locationIds)
+      await deleteIds("sous_location", "id_sous_location", subLocationIds)
+      await deleteIds("reservation", "id_reservation", reservationIds)
+
+      for (const vehicleId of affectedVehicleIds) {
+        const latestRows = await query<Row>(
+          connection,
+          `SELECT type_mouvement AS type, kilometrage
+             FROM mouvement_vehicule
+            WHERE id_vehicule = ?
+            ORDER BY date_mouvement DESC, id_mouvement DESC
+            LIMIT 1`,
+          [vehicleId],
+        )
+        const latest = latestRows[0]
+        await connection.query(
+          "UPDATE vehicule SET statut = ?, kilometrage = COALESCE(?, kilometrage) WHERE id_vehicule = ?",
+          [
+            latest?.type ?? "ENTREE_PARC",
+            latest?.kilometrage ?? null,
+            vehicleId,
+          ],
+        )
+      }
+
+      for (const vehicleId of affectedSubVehicleIds) {
+        const activeRows = await query<Row>(
+          connection,
+          `SELECT COUNT(*) AS total
+             FROM sous_location
+            WHERE id_vehicule_sous_location = ?
+              AND statut IN ('EN_COURS', 'EN_RETARD', 'EN_PROLONGATION')`,
+          [vehicleId],
+        )
+        await connection.query(
+          "UPDATE vehicule_sous_location SET statut = ? WHERE id_vehicule_sous_location = ?",
+          [
+            num(activeRows[0]?.total) > 0
+              ? "MISE_EN_LOCATION"
+              : "RETOUR_LOCATION",
+            vehicleId,
+          ],
+        )
+      }
+
+      const [result] = await connection.query(
+        "DELETE FROM commercial WHERE id_commercial = ?",
+        [id],
+      )
+      await connection.commit()
+      return (result as mysql.ResultSetHeader).affectedRows > 0
+    } catch (error) {
+      await connection.rollback()
+      throw error
+    } finally {
+      connection.release()
+    }
   }
 }
 
@@ -2913,11 +3270,10 @@ class MysqlLocationRepo implements LocationRepo {
     const statutEffectif =
       statut === "EN_COURS" && dateFin < nowVal ? "EN_RETARD" : statut
 
-    const dateRetour =
-      statut === "TERMINEE"
-        ? dateDebut > nowVal
-          ? dateDebut
-          : nowVal
+    const dateRetour = input.dateRetourReelle
+      ? sqlDateTime(input.dateRetourReelle)
+      : statutEffectif === "TERMINEE"
+        ? dateFin
         : null
 
     const connection = await this.pool.getConnection()
@@ -2991,7 +3347,7 @@ class MysqlLocationRepo implements LocationRepo {
 
       if (id === 0) throw new Error("Location non créée")
 
-      if (statutEffectif === "TERMINEE") {
+      if (statutEffectif === "TERMINEE" && dateRetour) {
         await connection.query(
           "UPDATE location SET date_retour_reelle = ? WHERE id_location = ?",
           [dateRetour, id],
@@ -3038,9 +3394,8 @@ class MysqlLocationRepo implements LocationRepo {
         date_facturation_import = ?, date_paiement_import = ?, paye_import = ?,
         km_retour = ?,
         date_retour_reelle = CASE
-          WHEN ? = 'TERMINEE' AND ? <> 'TERMINEE' THEN ?
           WHEN ? <> 'TERMINEE' THEN NULL
-          ELSE date_retour_reelle END,
+          ELSE ? END,
         statut = CASE WHEN ? = 'EN_COURS' AND ? < ? THEN 'EN_RETARD' ELSE ? END,
         id_client = ?,
         id_vehicule = ?, id_commercial = ? WHERE id_location = ?`,
@@ -3072,11 +3427,9 @@ class MysqlLocationRepo implements LocationRepo {
 
           next.statut,
 
-          current.statut,
-
-          localSqlDateTimeNow(),
-
-          next.statut,
+          next.dateRetourReelle
+            ? sqlDateTime(next.dateRetourReelle)
+            : sqlDateTime(dateFinToSave),
 
           next.statut,
 
@@ -3279,13 +3632,15 @@ class MysqlLocationRepo implements LocationRepo {
 
       `SELECT id_location AS id, numero_contrat AS reference, id_client AS client_id,
               id_vehicule AS vehicule_id, id_commercial AS commercial_id,
-              type_location, date_debut, date_fin_prevue, montant_total, statut, observation,
+              type_location, date_debut, date_fin_prevue, date_retour_reelle,
+              montant_total, statut, observation,
               statut_paiement, mode_paiement_import, reference_facture_import,
               date_facturation_import, date_paiement_import, paye_import
          FROM location
         WHERE id_vehicule = ?
           AND statut IN ('EN_COURS', 'EN_RETARD', 'EN_PROLONGATION')
-          AND date_debut < ? AND ? < date_fin_prevue`,
+          AND date_debut < ?
+          AND ? < COALESCE(date_retour_reelle, date_fin_prevue)`,
 
       [vehiculeId, fin, debut],
     )
@@ -4451,7 +4806,8 @@ class MysqlMouvementRepo implements MouvementRepo {
                       COALESCE(v.immatriculation, sv.immatriculation) AS immatriculation,
                       d.id_location AS location_id, d.id_passage AS passage_id,
                       d.id_commercial AS commercial_id, d.id_validateur AS validateur_id,
-                      d.type_mouvement AS type, d.motif, d.kilometrage, d.date_mouvement,
+                      d.type_mouvement AS type, COALESCE(si.motif, d.motif) AS motif,
+                      d.kilometrage, d.date_mouvement,
                       d.observation AS commentaire, r.kilometrage AS km_retour,
                       r.date_mouvement AS date_retour,
                       CASE WHEN r.kilometrage IS NULL OR d.kilometrage IS NULL
@@ -4463,7 +4819,9 @@ class MysqlMouvementRepo implements MouvementRepo {
                  LEFT JOIN vehicule_sous_location sv
                    ON sv.id_vehicule_sous_location = d.id_vehicule_sous_location
                  LEFT JOIN mouvement_vehicule r ON r.id_mouvement_depart = d.id_mouvement
-                 LEFT JOIN mouvement_vehicule p ON p.id_mouvement = d.id_mouvement_depart`
+                 LEFT JOIN mouvement_vehicule p ON p.id_mouvement = d.id_mouvement_depart
+                 LEFT JOIN sortie_interne si
+                   ON si.id_mouvement_depart = d.id_mouvement`
 
     const params: unknown[] = []
 
@@ -4585,6 +4943,7 @@ class MysqlMouvementRepo implements MouvementRepo {
 
       let locationId: number | null = null
       let departureId: number | null = null
+      let movementDate = date.toISOString().slice(0, 10)
 
       if (input.statut === "RETOUR_INTERNE") {
         const departureType = "SORTIE_INTERNE"
@@ -4610,23 +4969,21 @@ class MysqlMouvementRepo implements MouvementRepo {
       if (
         input.statut !== "MISE_EN_LOCATION" &&
         input.statut !== "ENVOI_GARAGE" &&
-        input.statut !== "RETOUR_GARAGE"
+        input.statut !== "RETOUR_GARAGE" &&
+        input.statut !== "RETOUR_LOCATION"
       ) {
         const [result] = await connection.query(
           `INSERT INTO mouvement_vehicule
             (type_mouvement, date_mouvement, kilometrage, observation, motif,
              id_commercial, id_vehicule, id_mouvement_depart)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?)` ,
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
 
           [
             input.statut,
             localSqlDateTimeNow(),
             input.kilometrage,
             input.observation ?? null,
-            input.motif ??
-              (input.statut === "SORTIE_INTERNE"
-                ? input.sortieInterne?.motif
-                : null),
+            input.statut === "SORTIE_INTERNE" ? null : (input.motif ?? null),
             input.statut === "SORTIE_INTERNE"
               ? input.sortieInterne?.commercialId ?? null
               : null,
@@ -4850,7 +5207,9 @@ class MysqlMouvementRepo implements MouvementRepo {
         )
       } else if (input.statut === "RETOUR_LOCATION") {
         const [locations] = (await connection.query(
-          `SELECT id_location FROM location
+          `SELECT id_location,
+                  DATE_FORMAT(date_fin_prevue, '%Y-%m-%d %H:%i:%s') AS date_fin_prevue
+             FROM location
             WHERE id_vehicule = ? AND statut IN ('EN_COURS','EN_RETARD','EN_PROLONGATION')
             ORDER BY date_fin_prevue DESC, id_location DESC LIMIT 1 FOR UPDATE`,
 
@@ -4860,13 +5219,18 @@ class MysqlMouvementRepo implements MouvementRepo {
         locationId = locations[0] ? num(locations[0].id_location) : null
 
         if (locationId !== null) {
+          const plannedReturnDate = locations[0]!.date_fin_prevue
+            ? str(locations[0]!.date_fin_prevue).replace("T", " ")
+            : localSqlDateTimeNow()
+          movementDate = plannedReturnDate.slice(0, 10)
+
           await connection.query(
             `UPDATE location
                 SET statut = 'TERMINEE', date_retour_reelle = ?,
-                    km_retour = ?, km_parcourus = GREATEST(0, ? - km_depart)
+                    km_retour = ?
               WHERE id_location = ?`,
 
-            [date, input.kilometrage, input.kilometrage, locationId],
+            [plannedReturnDate, input.kilometrage, locationId],
           )
 
           const movements = await query<Row>(
@@ -4910,11 +5274,14 @@ class MysqlMouvementRepo implements MouvementRepo {
 
         type: input.statut,
 
-        motif: null,
+        motif:
+          input.statut === "SORTIE_INTERNE"
+            ? (input.sortieInterne?.motif ?? null)
+            : (input.motif ?? null),
 
         kilometrage: input.kilometrage,
 
-        date: date.toISOString().slice(0, 10),
+        date: movementDate,
 
         commentaire: input.observation ?? null,
 

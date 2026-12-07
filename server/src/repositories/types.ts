@@ -1047,6 +1047,8 @@ export interface LocationInput {
 
   dateFin: string
 
+  dateRetourReelle?: string | null
+
   kmRetour?: number | null
 
   montant?: number

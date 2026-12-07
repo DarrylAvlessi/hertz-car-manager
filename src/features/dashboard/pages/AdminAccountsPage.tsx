@@ -113,13 +113,13 @@ export default function AdminAccountsPage() {
 
   return (
     <>
-      <div className="page-heading">
+      {/* <div className="page-heading">
         <div>
           <p className="kicker">ADMINISTRATION</p>
           <h1>Comptes administrateurs</h1>
           <p>Créez des comptes et attribuez leur niveau d’accès.</p>
         </div>
-      </div>
+      </div> */}
 
       <section className="data-card admin-account-card">
         <div className="data-toolbar">

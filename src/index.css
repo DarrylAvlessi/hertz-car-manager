@@ -1522,6 +1522,39 @@ td strong { color: #111; }
   justify-content: flex-end;
   gap: 8px;
 }
+.statistics-date-filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 6px;
+}
+.statistics-date-filter label {
+  display: grid;
+  gap: 4px;
+  color: #42423f;
+  font-size: 10px;
+  font-weight: 650;
+}
+.statistics-date-filter input {
+  width: 136px;
+  min-height: 38px;
+  padding: 0 7px;
+  border: 1px solid #dcdcd6;
+  border-radius: 4px;
+  background: #fff;
+  color: #222;
+  font-size: 12px;
+}
+.statistics-date-filter input:focus {
+  border-color: #9c7d00;
+  outline: 2px solid rgb(255 204 0 / 30%);
+}
+.statistics-date-filter-error {
+  flex-basis: 100%;
+  margin: 0;
+  color: #991b1b;
+  font-size: 11px;
+}
 .statistics-summary {
   display: grid;
   gap: 14px;
@@ -1888,6 +1921,16 @@ td strong { color: #111; }
   }
   .statistics-controls {
     justify-content: flex-start;
+  }
+  .statistics-date-filter {
+    width: 100%;
+  }
+  .statistics-date-filter label {
+    flex: 1;
+    min-width: 0;
+  }
+  .statistics-date-filter input {
+    width: 100%;
   }
   .statistics-chart-grid {
     grid-template-columns: 1fr;

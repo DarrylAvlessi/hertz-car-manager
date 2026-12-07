@@ -5,6 +5,7 @@ import path from "node:path"
 import fs from "node:fs/promises"
 import os from "node:os"
 import { fileURLToPath } from "node:url"
+import { resolvePython } from "./pythonRuntime.js"
 
 const execFileAsync = promisify(execFile)
 const __filename = fileURLToPath(import.meta.url)
@@ -17,39 +18,15 @@ export interface BilanOptions {
   demo?: boolean
 }
 
-async function resolvePython(): Promise<string> {
-  if (process.env.PYTHON_PATH) return process.env.PYTHON_PATH
-  const candidates = [
-    "C:\\Python315\\python.exe",
-    "C:\\Python314\\python.exe",
-    "python",
-    "python3",
-  ]
-  for (const c of candidates) {
-    if (c.includes("\\")) {
-      try {
-        await fs.access(c)
-        return c
-      } catch {
-        continue
-      }
-    } else {
-      return c
-    }
-  }
-  return "python"
-}
-
 export async function generateBilanPdf(
   options: BilanOptions,
   reportData?: object,
 ): Promise<Buffer> {
   const pythonExec = await resolvePython()
-  const sourcePdfDirectory = path.resolve(
-    __dirname,
-    "../../../src/modules/pdf",
+  const sourcePdfDirectory = path.resolve(__dirname, "../../../src/modules/pdf")
+  const pdfDirectory = existsSync(
+    path.resolve(__dirname, "generateur_bilan.py"),
   )
-  const pdfDirectory = existsSync(path.resolve(__dirname, "generateur_bilan.py"))
     ? __dirname
     : sourcePdfDirectory
   const scriptPath = path.resolve(pdfDirectory, "generateur_bilan.py")
@@ -80,7 +57,9 @@ export async function generateBilanPdf(
       args.push("--demo")
     } else {
       if (!reportData) {
-        throw new Error("Les données du bilan sont requises pour générer un PDF réel.")
+        throw new Error(
+          "Les données du bilan sont requises pour générer un PDF réel.",
+        )
       }
       await fs.writeFile(tempDataPath, JSON.stringify(reportData), "utf8")
       args.push("--data-json", tempDataPath)

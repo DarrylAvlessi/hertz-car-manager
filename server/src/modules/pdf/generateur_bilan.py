@@ -10,7 +10,7 @@ import sys
 import argparse
 import json
 import tempfile
-from decimal import Decimal
+from decimal import Decimal, ROUND_HALF_UP
 from datetime import datetime, date
 
 # ReportLab font registration FIRST before loading styles
@@ -158,10 +158,8 @@ def format_fr_decimal(val, dec=1):
 
 def format_fr_montant(val):
     if val is None: return ""
-    formatted = format(Decimal(str(val)), ",f")
-    whole, separator, fraction = formatted.partition(".")
-    fraction = fraction.rstrip("0")
-    return whole.replace(",", "\u00A0") + ("," + fraction if separator and fraction else "")
+    rounded = Decimal(str(val)).quantize(Decimal("1"), rounding=ROUND_HALF_UP)
+    return format(rounded, ",f").replace(",", "\u00A0")
 
 def format_fcfa(val):
     return f"{format_fr_montant(val)}\u00A0F\u00A0CFA"

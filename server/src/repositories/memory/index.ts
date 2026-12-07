@@ -623,13 +623,13 @@ class MemoryPassageGarageRepo implements PassageGarageRepo {
 
     if (!row) return null
 
-    if (input.statut === "TERMINEE") {
-      if (input.kmSortie === undefined || input.kmSortie === null) {
-        throw badRequest("Le kilométrage de retour est obligatoire pour terminer le passage.")
-      }
-      if (row.kmEntree !== null && input.kmSortie < row.kmEntree) {
-        throw badRequest("Le kilométrage de retour ne peut pas être inférieur au kilométrage d'entrée.")
-      }
+    if (
+      input.statut === "TERMINEE" &&
+      input.kmSortie != null &&
+      row.kmEntree !== null &&
+      input.kmSortie < row.kmEntree
+    ) {
+      throw badRequest("Le kilométrage de retour ne peut pas être inférieur au kilométrage d'entrée.")
     }
 
     const wasCompleted = row.statut === "TERMINEE"
@@ -637,10 +637,7 @@ class MemoryPassageGarageRepo implements PassageGarageRepo {
     Object.assign(row, input)
 
     if (input.statut === "TERMINEE") {
-      const kmSortie = input.kmSortie
-      if (kmSortie === undefined || kmSortie === null) {
-        throw badRequest("Le kilométrage de retour est obligatoire pour terminer le passage.")
-      }
+      const kmSortie = input.kmSortie ?? null
       const date = new Date()
 
       row.dateSortieReelle = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`
@@ -664,7 +661,7 @@ class MemoryPassageGarageRepo implements PassageGarageRepo {
 
             motif: row.motif,
 
-            kilometrage: kmSortie,
+            kilometrage: kmSortie ?? vehicle?.kilometrage ?? null,
 
             date: date.toISOString(),
 
@@ -688,15 +685,18 @@ class MemoryPassageGarageRepo implements PassageGarageRepo {
         }
       }
       row.kmSortie = kmSortie
-      const returnMovement = this.data.mouvements.find(
-        (movement) =>
-          movement.passageId === row.id && movement.type === "RETOUR_GARAGE",
-      )
-      if (returnMovement) returnMovement.kilometrage = kmSortie
-      const vehicle = this.data.vehicules.find(
-        (item) => item.id === row.vehiculeId,
-      )
-      if (vehicle) vehicle.kilometrage = Math.max(vehicle.kilometrage, kmSortie)
+      if (kmSortie !== null) {
+        const returnMovement = this.data.mouvements.find(
+          (movement) =>
+            movement.passageId === row.id && movement.type === "RETOUR_GARAGE",
+        )
+        if (returnMovement) returnMovement.kilometrage = kmSortie
+        const vehicle = this.data.vehicules.find(
+          (item) => item.id === row.vehiculeId,
+        )
+        if (vehicle) vehicle.kilometrage = Math.max(vehicle.kilometrage, kmSortie)
+      }
+      row.kmSortie = kmSortie
     }
 
     return this.hydrate(row)
@@ -1230,36 +1230,121 @@ class MemoryCommercialRepo implements CommercialRepo {
   }
 
   async remove(id: number): Promise<boolean> {
-    const index = this.data.commerciaux.findIndex((commercial) => commercial.id === id)
+    const index = this.data.commerciaux.findIndex(
+      (commercial) => commercial.id === id,
+    )
     if (index < 0) return false
 
-    const hasRestrictedReferences =
-      this.data.locations.some((location) => location.commercialId === id) ||
-      this.data.reservations.some((reservation) => reservation.commercialId === id)
-    if (hasRestrictedReferences) {
-      throw conflict(
-        "Ce commercial est associé à des données historiques (locations ou réservations) et ne peut pas être supprimé définitivement.",
+    const reservationIds = new Set(
+      this.data.reservations
+        .filter((reservation) => reservation.commercialId === id)
+        .map((reservation) => reservation.id),
+    )
+    const locationIds = new Set(
+      this.data.locations
+        .filter(
+          (location) =>
+            location.commercialId === id ||
+            (location.reservationId != null &&
+              reservationIds.has(location.reservationId)),
+        )
+        .map((location) => location.id),
+    )
+    const subLocationIds = new Set(
+      this.data.sousLocations
+        .filter((location) => location.commercialId === id)
+        .map((location) => location.id),
+    )
+    const relatedSales = this.data.ventesVehicules.filter(
+      (sale) => sale.commercialId === id,
+    )
+    const relatedSaleMovementIds = new Set(
+      relatedSales.map((sale) => sale.mouvementId),
+    )
+    const relatedMovementIds = new Set(
+      this.data.mouvements
+        .filter(
+          (movement) =>
+            movement.commercialId === id ||
+            movement.validateurId === id ||
+            (movement.locationId != null &&
+              locationIds.has(movement.locationId)) ||
+            (movement.sousLocationId != null &&
+              subLocationIds.has(movement.sousLocationId)) ||
+            relatedSaleMovementIds.has(movement.id),
+        )
+        .map((movement) => movement.id),
+    )
+    const affectedVehicleIds = new Set(
+      this.data.mouvements
+        .filter((movement) => relatedMovementIds.has(movement.id))
+        .flatMap((movement) =>
+          movement.vehiculeId === null ? [] : [movement.vehiculeId],
+        ),
+    )
+    for (const location of this.data.locations) {
+      if (locationIds.has(location.id)) affectedVehicleIds.add(location.vehiculeId)
+    }
+    for (const sale of relatedSales) affectedVehicleIds.add(sale.vehiculeId)
+    const affectedSubVehicleIds = new Set(
+      this.data.sousLocations
+        .filter((location) => subLocationIds.has(location.id))
+        .map((location) => location.vehiculeSousLocationId),
+    )
+
+    this.data.prolongations = this.data.prolongations.filter(
+      (prolongation) =>
+        prolongation.commercialId !== id &&
+        !locationIds.has(prolongation.locationId),
+    )
+    this.data.ventesVehicules = this.data.ventesVehicules.filter(
+      (sale) =>
+        sale.commercialId !== id &&
+        !relatedMovementIds.has(sale.mouvementId),
+    )
+    this.data.contraventions = this.data.contraventions.filter(
+      (contravention) => contravention.commercialId !== id,
+    )
+    this.data.mouvements = this.data.mouvements.filter(
+      (movement) => !relatedMovementIds.has(movement.id),
+    )
+    this.data.locations = this.data.locations.filter(
+      (location) => !locationIds.has(location.id),
+    )
+    this.data.sousLocations = this.data.sousLocations.filter(
+      (location) => !subLocationIds.has(location.id),
+    )
+    this.data.reservations = this.data.reservations.filter(
+      (reservation) => !reservationIds.has(reservation.id),
+    )
+
+    for (const vehicleId of affectedSubVehicleIds) {
+      const vehicle = this.data.sousLocationVehicles.find(
+        (item) => item.id === vehicleId,
       )
+      if (!vehicle) continue
+      vehicle.statut = this.data.sousLocations.some(
+        (location) =>
+          location.vehiculeSousLocationId === vehicleId &&
+          ACTIVE_LOCATION.includes(location.statut),
+      )
+        ? "MISE_EN_LOCATION"
+        : "RETOUR_LOCATION"
+    }
+
+    for (const vehicleId of affectedVehicleIds) {
+      const vehicle = this.data.vehicules.find((item) => item.id === vehicleId)
+      if (!vehicle) continue
+      const latest = this.data.mouvements
+        .filter((movement) => movement.vehiculeId === vehicleId)
+        .sort((a, b) =>
+          a.date === b.date ? b.id - a.id : a.date < b.date ? 1 : -1,
+        )[0]
+      vehicle.statut = latest?.type ?? "ENTREE_PARC"
+      if (latest?.kilometrage != null) vehicle.kilometrage = latest.kilometrage
     }
 
     this.data.commerciaux.splice(index, 1)
-    for (const prolongation of this.data.prolongations) {
-      if (prolongation.commercialId === id) prolongation.commercialId = null
-    }
-    for (const vente of this.data.ventesVehicules) {
-      if (vente.commercialId === id) vente.commercialId = null
-    }
-    for (const contravention of this.data.contraventions) {
-      if (contravention.commercialId === id) {
-        contravention.commercialId = null
-        contravention.commercial = null
-      }
-    }
-    for (const mouvement of this.data.mouvements) {
-      if (mouvement.commercialId === id) mouvement.commercialId = null
-      if (mouvement.validateurId === id) mouvement.validateurId = null
-    }
-
     return true
   }
 }
@@ -1316,7 +1401,8 @@ function assertMemoryVehicleAvailable(
         ACTIVE_LOCATION.includes(row.statut) &&
         overlaps(
           row.dateDebut,
-          row.statut === "EN_RETARD" ? "9999-12-31" : row.dateFin,
+          row.dateRetourReelle ??
+            (row.statut === "EN_RETARD" ? "9999-12-31" : row.dateFin),
           debut,
           fin,
         ),
@@ -1447,7 +1533,9 @@ class MemoryLocationRepo implements LocationRepo {
 
       dateFin: input.dateFin,
 
-      dateRetourReelle: input.statut === "TERMINEE" ? localDateTimeNow() : null,
+      dateRetourReelle:
+        input.dateRetourReelle ||
+        (input.statut === "TERMINEE" ? input.dateFin : null),
 
       kmDepart,
 
@@ -1487,10 +1575,10 @@ class MemoryLocationRepo implements LocationRepo {
 
     this.data.locations.push(location)
 
-    const movementType =
-      location.statut === "TERMINEE" ? "RETOUR_LOCATION" : "MISE_EN_LOCATION"
-
-    if (vehicle) vehicle.statut = movementType
+    if (vehicle) {
+      vehicle.statut =
+        location.statut === "TERMINEE" ? "RETOUR_LOCATION" : "MISE_EN_LOCATION"
+    }
 
     this.data.mouvements.push({
       id: Math.max(0, ...this.data.mouvements.map((item) => item.id)) + 1,
@@ -1499,16 +1587,29 @@ class MemoryLocationRepo implements LocationRepo {
 
       locationId: location.id,
 
-      type: movementType,
+      type: "MISE_EN_LOCATION",
 
       motif: "LOCATION",
 
       kilometrage: vehicle?.kilometrage ?? null,
 
-      date: new Date().toISOString(),
+      date: location.dateDebut,
 
       commentaire: location.reference,
     })
+
+    if (location.statut === "TERMINEE" && location.dateRetourReelle) {
+      this.data.mouvements.push({
+        id: Math.max(0, ...this.data.mouvements.map((item) => item.id)) + 1,
+        vehiculeId: location.vehiculeId,
+        locationId: location.id,
+        type: "RETOUR_LOCATION",
+        motif: "LOCATION",
+        kilometrage: location.kmRetour ?? vehicle?.kilometrage ?? null,
+        date: location.dateRetourReelle.replace("T", " ").slice(0, 10),
+        commentaire: location.reference,
+      })
+    }
 
     return location
   }
@@ -1524,12 +1625,17 @@ class MemoryLocationRepo implements LocationRepo {
     if (!location) return null
 
     const wasCompleted = location.statut === "TERMINEE"
+    const previousReturnDate = location.dateRetourReelle
 
     Object.assign(location, {
       ...input,
 
       reference: input.reference?.trim() || location.reference,
     })
+
+    if (location.statut === "TERMINEE" && !location.dateRetourReelle) {
+      location.dateRetourReelle = location.dateFin
+    }
 
     if (input.kmRetour !== undefined) {
       location.kmParcourus =
@@ -1549,15 +1655,16 @@ class MemoryLocationRepo implements LocationRepo {
     }
 
     if (location.statut === "TERMINEE") {
-      if (!wasCompleted) location.dateRetourReelle = localDateTimeNow()
-
       const vehicle = this.data.vehicules.find(
         (item) => item.id === location.vehiculeId,
       )
 
       if (vehicle) vehicle.statut = "RETOUR_LOCATION"
 
-      if (!wasCompleted) {
+      if (
+        location.dateRetourReelle &&
+        (!wasCompleted || !previousReturnDate)
+      ) {
         this.data.mouvements.push({
           id: Math.max(0, ...this.data.mouvements.map((item) => item.id)) + 1,
 
@@ -1571,7 +1678,7 @@ class MemoryLocationRepo implements LocationRepo {
 
           kilometrage: location.kmRetour ?? vehicle?.kilometrage ?? null,
 
-          date: new Date().toISOString().slice(0, 10),
+          date: location.dateRetourReelle.replace("T", " ").slice(0, 10),
 
           commentaire: location.reference,
         })
@@ -1706,7 +1813,8 @@ class MemoryLocationRepo implements LocationRepo {
         l.vehiculeId === vehiculeId &&
         ACTIVE_LOCATION.includes(l.statut) &&
         normalizeBoundary(l.dateDebut) < requestedEnd &&
-        requestedStart < normalizeBoundary(l.dateFin, true),
+        requestedStart <
+          normalizeBoundary(l.dateRetourReelle ?? l.dateFin, true),
     )
   }
 }
@@ -2794,7 +2902,14 @@ class MemoryMouvementRepo implements MouvementRepo {
       if (location) {
         location.statut = "TERMINEE"
 
-        location.dateRetourReelle = localDateTimeNow()
+        location.dateRetourReelle = location.dateFin
+        movement.date = location.dateFin
+        movement.dateRetour = location.dateFin
+        const locationDeparture = this.data.mouvements.find(
+          (item) =>
+            item.locationId === location.id && item.type === "MISE_EN_LOCATION",
+        )
+        if (locationDeparture) locationDeparture.dateRetour = location.dateFin
 
         movement.locationId = location.id
       }

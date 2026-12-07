@@ -1,13 +1,31 @@
 export class CsvParseError extends Error {}
 
 const EXCEL_DATE_VALUE =
-  /^(?:\d{1,2}[/-]\d{1,2}[/-]\d{4}|\d{4}-\d{2}-\d{2})(?:[ T]\d{1,2}:\d{2}(?::\d{2})?)?$/
+  /^(?:\d{1,2}[./-]\d{1,2}[./-]\d{4}|\d{4}-\d{2}-\d{2})(?:[ T]\d{1,2}:\d{2}(?::\d{2})?)?$/
+
+const FRENCH_MONTHS: Record<string, number> = {
+  janvier: 1,
+  fevrier: 2,
+  mars: 3,
+  avril: 4,
+  mai: 5,
+  juin: 6,
+  juillet: 7,
+  aout: 8,
+  septembre: 9,
+  octobre: 10,
+  novembre: 11,
+  decembre: 12,
+}
 
 export function parseCsvDate(value: string, endOfDay = false): string | null {
   const text = value
     .normalize("NFKC")
     .replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, "")
     .trim()
+  let year: number
+  let month: number
+  let day: number
   const dateTimeSuffix =
     "(?:[ T]\\d{1,2}:\\d{2}(?::\\d{2}(?:\\.\\d+)?)?(?:\\s*(?:AM|PM|Z|[+-]\\d{2}:?\\d{2}))?)?"
   const match = text.match(
@@ -20,7 +38,15 @@ export function parseCsvDate(value: string, endOfDay = false): string | null {
     new RegExp(`^(\\d{4})-(\\d{1,2})-(\\d{1,2})${dateTimeSuffix}$`, "i"),
   )
 
-  if (!match && !isoMatch && /^\d{5,7}(?:\.\d+)?$/.test(text)) {
+  if (match) {
+    day = Number(match[1])
+    month = Number(match[2])
+    year = Number(match[3])
+  } else if (isoMatch) {
+    year = Number(isoMatch[1])
+    month = Number(isoMatch[2])
+    day = Number(isoMatch[3])
+  } else if (/^\d{5,7}(?:\.\d+)?$/.test(text)) {
     const serial = Number(text)
     if (serial >= 20000 && serial < 2958466) {
       const excelDate = new Date(
@@ -32,13 +58,21 @@ export function parseCsvDate(value: string, endOfDay = false): string | null {
       const time = endOfDay ? "T23:59:59" : "T00:00:00"
       return `${String(year).padStart(4, "0")}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}${time}`
     }
+    return null
+  } else {
+    const words = text
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase()
+      .match(
+        /^(?:(?:lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)\s+)?(\d{1,2})\s+([a-z]+)\s+(\d{4})$/,
+      )
+    if (!words) return null
+    day = Number(words[1])
+    month = FRENCH_MONTHS[words[2]!] ?? 0
+    year = Number(words[3])
   }
 
-  const year = match ? Number(match[3]) : isoMatch ? Number(isoMatch[1]) : NaN
-  const first = match ? Number(match[1]) : isoMatch ? Number(isoMatch[2]) : NaN
-  const second = match ? Number(match[2]) : isoMatch ? Number(isoMatch[3]) : NaN
-  const month = isoMatch ? first : second
-  const day = isoMatch ? second : first
   const date = new Date(Date.UTC(year, month - 1, day))
 
   if (

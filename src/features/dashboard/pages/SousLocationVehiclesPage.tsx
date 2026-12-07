@@ -249,8 +249,7 @@ function vehicleForm(vehicle: SubLocationVehicle): VehicleForm {
 }
 
 export default function SousLocationVehiclesPage() {
-  const { query, pageTitle, pageDate, pageSubtitle } =
-    useOutletContext<DashboardOutletContext>()
+  const { query } = useOutletContext<DashboardOutletContext>()
 
   const [rows, setRows] = useState<SubLocationVehicle[]>([])
 
@@ -502,13 +501,6 @@ export default function SousLocationVehiclesPage() {
 
   return (
     <>
-      <div className="page-heading">
-        <div>
-          <p className="kicker">HERTZ BÉNIN · {pageDate}</p>
-          <h1>{pageTitle}</h1>
-          <p>{pageSubtitle}</p>
-        </div>
-      </div>
       <section className="data-card">
         <div className="data-toolbar">
           <div>
