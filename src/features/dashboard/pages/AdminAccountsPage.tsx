@@ -9,6 +9,7 @@ import type {
   CreateAdminAccountInput,
 } from "@/shared/data/adminService"
 import type { AuthRole } from "@/shared/data/types"
+import { GlareHover } from "@/shared/components/ReactBitsMotion"
 
 const EMPTY_FORM: CreateAdminAccountInput = {
   nom: "",
@@ -112,15 +113,7 @@ export default function AdminAccountsPage() {
   }
 
   return (
-    <>
-      {/* <div className="page-heading">
-        <div>
-          <p className="kicker">ADMINISTRATION</p>
-          <h1>Comptes administrateurs</h1>
-          <p>Créez des comptes et attribuez leur niveau d’accès.</p>
-        </div>
-      </div> */}
-
+    <div className="rb-admin-grid">
       <section className="data-card admin-account-card">
         <div className="data-toolbar">
           <div>
@@ -186,9 +179,11 @@ export default function AdminAccountsPage() {
             </select>
           </label>
           <div className="admin-account-submit">
-            <button className="primary" type="submit" disabled={saving}>
-              {saving ? "Création…" : "Créer le compte"}
-            </button>
+            <GlareHover>
+              <button className="primary" type="submit" disabled={saving}>
+                {saving ? "Création…" : "Créer le compte"}
+              </button>
+            </GlareHover>
           </div>
         </form>
         {error && <p className="form-error" role="alert">{error}</p>}
@@ -221,7 +216,11 @@ export default function AdminAccountsPage() {
                     <td>{admin.prenom} {admin.nom}</td>
                     <td>{admin.email}</td>
                     <td>{ROLE_LABELS[admin.role]}</td>
-                    <td>{admin.active ? "Actif" : "Désactivé"}</td>
+                    <td>
+                      <span className={`status ${admin.active ? "success" : "danger"}`}>
+                        {admin.active ? "Actif" : "Désactivé"}
+                      </span>
+                    </td>
                   </tr>
                 ))}
                 {admins.length === 0 && (
@@ -234,6 +233,6 @@ export default function AdminAccountsPage() {
           </div>
         )}
       </section>
-    </>
+    </div>
   )
 }

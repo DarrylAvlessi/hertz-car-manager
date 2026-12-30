@@ -10,6 +10,7 @@ import {
   CsvParseError,
   normalizeCsvHeader,
   normalizeCsvLookup,
+  normalizeCsvName,
   parseCsvDocument,
   parseCsvDate as parseSharedCsvDate,
 } from "../../lib/csv.js"
@@ -120,6 +121,8 @@ const statutSchema = z
 
     clientId: z.number().int().positive().optional(),
 
+    clientNom: z.string().trim().max(150).optional(),
+
     commercialId: z.number().int().positive().optional(),
 
     sortieInterne: z
@@ -137,7 +140,6 @@ const statutSchema = z
     if (value.statut === "MISE_EN_LOCATION") {
       for (const field of [
         "typeLocation",
-        "clientId",
         "commercialId",
         "dateDebut",
         "dateFin",
@@ -939,7 +941,10 @@ export function vehiculesRouter(repos: Repositories, env: Env): Router {
       }
 
       if (req.body.statut === "MISE_EN_LOCATION") {
-        if (!(await repos.clients.get(req.body.clientId)))
+        if (
+          req.body.clientId !== undefined &&
+          !(await repos.clients.get(req.body.clientId))
+        )
           throw notFound("Client introuvable")
 
         if (!(await repos.commerciaux.get(req.body.commercialId)))
@@ -951,6 +956,22 @@ export function vehiculesRouter(repos: Repositories, env: Env): Router {
         !(await repos.commerciaux.get(req.body.commercialId))
       ) {
         throw notFound("Commercial introuvable")
+      }
+
+      let clientId = req.body.clientId
+      if (req.body.statut === "MISE_EN_LOCATION" && req.body.clientNom) {
+        const clientName = req.body.clientNom.trim()
+        const normalizedName = normalizeCsvName(clientName)
+        const existingClient = (await repos.clients.list()).find(
+          (client) => normalizeCsvName(client.nom) === normalizedName,
+        )
+        const client =
+          existingClient ??
+          (await repos.clients.create(
+            { nom: clientName, type: "Particulier" },
+            req.user!.id,
+          ))
+        clientId = client.id
       }
 
       if (req.body.statut === "RETOUR_LOCATION") {
@@ -991,7 +1012,7 @@ export function vehiculesRouter(repos: Repositories, env: Env): Router {
 
         typeLocation: req.body.typeLocation,
 
-        clientId: req.body.clientId,
+        clientId: clientId ?? null,
 
         commercialId: req.body.commercialId,
 

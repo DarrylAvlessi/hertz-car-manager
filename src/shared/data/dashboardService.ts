@@ -98,6 +98,16 @@ export interface CommercialFicheDto {
   performance: string
 }
 
+export interface CommercialAgencyAssignmentDto {
+  agenceId: number
+
+  agence: string
+
+  dateDebut: string
+
+  dateFin: string | null
+}
+
 export interface LocationFicheDto {
   id: number
 
@@ -240,6 +250,12 @@ function normSpace(s: string): string {
 
 export function formatMontant(n: number): string {
   return `${normSpace(n.toLocaleString("fr-FR"))} FCFA`
+}
+
+export function formatFinancialNumber(n: number): string {
+  return new Intl.NumberFormat("de-DE", {
+    maximumFractionDigits: 2,
+  }).format(n)
 }
 
 export function formatKm(n: number): string {
@@ -648,6 +664,14 @@ export async function fetchCommercialFiche(
   if (!fiche) throw new Error("Commercial introuvable")
 
   return fiche
+}
+
+export function fetchCommercialAgencyHistory(
+  id: number,
+): Promise<CommercialAgencyAssignmentDto[]> {
+  return apiFetch<CommercialAgencyAssignmentDto[]>(
+    `/api/commerciaux/${id}/historique-agences`,
+  )
 }
 
 // Ligne « activité récente » (réutilisée par la page Vue d'ensemble).

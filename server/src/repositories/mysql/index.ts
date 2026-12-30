@@ -34,6 +34,7 @@ import type {
   ClientRepo,
   ClientUpdateInput,
   Commercial,
+  CommercialAgencyAssignment,
   CommercialFiche,
   CommercialInput,
   CommercialRepo,
@@ -335,6 +336,8 @@ function mapLocation(r: Row): Location {
     vehiculeId: num(r.vehicule_id ?? r.id_vehicule),
 
     commercialId: numNull(r.commercial_id ?? r.id_commercial),
+
+    agenceId: numNull(r.agence_id ?? r.id_agence),
 
     reservationId: numNull(r.id_reservation),
 
@@ -2481,6 +2484,128 @@ class MysqlCommercialRepo implements CommercialRepo {
     }
   }
 
+  async transferToAgency(
+    id: number,
+    agenceId: number,
+  ): Promise<Commercial | null> {
+    const connection = await this.pool.getConnection()
+    try {
+      await connection.beginTransaction()
+      const commercialRows = await query<Row>(
+        connection,
+        `SELECT id_agence AS agenceId
+           FROM commercial
+          WHERE id_commercial = ? AND actif = TRUE
+          FOR UPDATE`,
+        [id],
+      )
+      const commercial = commercialRows[0]
+      if (!commercial) {
+        await connection.rollback()
+        return null
+      }
+
+      const transferRows = await query<Row>(
+        connection,
+        `SELECT DATE_FORMAT(CURRENT_TIMESTAMP, '%Y-%m-%d %H:%i:%s') AS transferDate`,
+      )
+      const transferDate = str(transferRows[0]?.transferDate)
+      const historyRows = await query<Row>(
+        connection,
+        `SELECT id_commercial_agence_historique AS id
+           FROM commercial_agence_historique
+          WHERE id_commercial = ? AND date_fin IS NULL
+          ORDER BY date_debut DESC
+          LIMIT 1
+          FOR UPDATE`,
+        [id],
+      )
+      if (historyRows[0]) {
+        await query(
+          connection,
+          `UPDATE commercial_agence_historique
+              SET date_fin = ?
+            WHERE id_commercial_agence_historique = ?`,
+          [transferDate, num(historyRows[0].id)],
+        )
+      } else if (commercial.agenceId != null) {
+        await query(
+          connection,
+          `INSERT INTO commercial_agence_historique
+             (id_commercial, id_agence, date_debut, date_fin)
+           VALUES (?, ?, '1970-01-01 00:00:00', ?)`,
+          [id, num(commercial.agenceId), transferDate],
+        )
+      }
+
+      await query(
+        connection,
+        `UPDATE commercial
+            SET id_agence = ?
+          WHERE id_commercial = ? AND actif = TRUE`,
+        [agenceId, id],
+      )
+      await query(
+        connection,
+        `INSERT INTO commercial_agence_historique
+           (id_commercial, id_agence, date_debut)
+         VALUES (?, ?, ?)`,
+        [id, agenceId, transferDate],
+      )
+      await connection.commit()
+    } catch (error) {
+      await connection.rollback()
+      throw error
+    } finally {
+      connection.release()
+    }
+
+    return this.get(id)
+  }
+
+  async agencyHistory(id: number): Promise<CommercialAgencyAssignment[]> {
+    const rows = await query<Row>(
+      this.pool,
+      `SELECT h.id_agence AS agenceId,
+              a.nom AS agence,
+              DATE_FORMAT(h.date_debut, '%Y-%m-%d %H:%i:%s') AS dateDebut,
+              DATE_FORMAT(h.date_fin, '%Y-%m-%d %H:%i:%s') AS dateFin
+         FROM commercial_agence_historique h
+         JOIN agence a ON a.id_agence = h.id_agence
+        WHERE h.id_commercial = ?
+        ORDER BY h.date_debut, h.id_commercial_agence_historique`,
+      [id],
+    )
+    if (rows.length > 0) {
+      return rows.map((row) => ({
+        agenceId: num(row.agenceId),
+        agence: str(row.agence),
+        dateDebut: str(row.dateDebut),
+        dateFin: strNull(row.dateFin),
+      }))
+    }
+
+    const currentRows = await query<Row>(
+      this.pool,
+      `SELECT c.id_agence AS agenceId, a.nom AS agence
+         FROM commercial c
+         JOIN agence a ON a.id_agence = c.id_agence
+        WHERE c.id_commercial = ? AND c.actif = TRUE`,
+      [id],
+    )
+    const current = currentRows[0]
+    return current
+      ? [
+          {
+            agenceId: num(current.agenceId),
+            agence: str(current.agence),
+            dateDebut: "1970-01-01 00:00:00",
+            dateFin: null,
+          },
+        ]
+      : []
+  }
+
   async fiches(): Promise<CommercialFiche[]> {
     const rows = await query<Row>(
       this.pool,
@@ -3177,7 +3302,8 @@ class MysqlLocationRepo implements LocationRepo {
 
     let sql = `SELECT id_location AS id, numero_contrat AS reference,
                       id_client AS client_id, id_vehicule AS vehicule_id,
-                      id_commercial AS commercial_id, type_location, date_debut,
+                      id_commercial AS commercial_id, id_agence AS agence_id,
+                      type_location, date_debut,
                       date_fin_prevue, date_retour_reelle, montant_total, statut,
                       km_depart, km_retour, km_parcourus,
                       observation, mode_paiement_import, reference_facture_import,
@@ -3211,7 +3337,8 @@ class MysqlLocationRepo implements LocationRepo {
 
     let sql = `SELECT l.id_location AS id, l.numero_contrat AS reference,
                       l.id_client AS client_id, l.id_vehicule AS vehicule_id,
-                      l.id_commercial AS commercial_id, l.type_location,
+                      l.id_commercial AS commercial_id, l.id_agence AS agence_id,
+                      l.type_location,
                       l.date_debut, l.date_fin_prevue, l.date_retour_reelle, l.montant_total, l.statut,
                       l.km_depart, l.km_retour, l.km_parcourus,
                       l.observation, l.mode_paiement_import, l.reference_facture_import,
@@ -3221,10 +3348,13 @@ class MysqlLocationRepo implements LocationRepo {
                       COALESCE(l.reference_facture_import, tableau.ref_facture) AS reference_facture_export,
                       COALESCE(l.date_facturation_import, tableau.date_facturation) AS date_facturation_export,
                       COALESCE(l.date_paiement_import, tableau.date_de_paiement) AS date_paiement_export,
-                      CONCAT_WS(' ', NULLIF(c.prenom, ''), c.nom) AS client_nom,
+                      COALESCE(
+                        CONCAT_WS(' ', NULLIF(c.prenom, ''), c.nom),
+                        'Client non renseigné'
+                      ) AS client_nom,
                       COALESCE(CONCAT(v.marque, ' ', v.modele), CONCAT('Véhicule #', l.id_vehicule)) AS vehicule_nom
                  FROM location l
-                 JOIN client c ON c.id_client = l.id_client
+                 LEFT JOIN client c ON c.id_client = l.id_client
                  LEFT JOIN vehicule v ON v.id_vehicule = l.id_vehicule
                  LEFT JOIN v_tableau_locations tableau ON tableau.id_location = l.id_location
                 ORDER BY l.id_location`
@@ -3251,7 +3381,7 @@ class MysqlLocationRepo implements LocationRepo {
 
     const rows = await query<Row>(
       this.pool,
-      "SELECT id_location AS id, numero_contrat AS reference, id_client AS client_id, id_vehicule AS vehicule_id, id_commercial AS commercial_id, type_location, date_debut, date_fin_prevue, date_retour_reelle, montant_total, statut, km_depart, km_retour, km_parcourus, observation, mode_paiement_import, reference_facture_import, date_facturation_import, statut_paiement, date_paiement_import, paye_import FROM location WHERE id_location = ?",
+      "SELECT id_location AS id, numero_contrat AS reference, id_client AS client_id, id_vehicule AS vehicule_id, id_commercial AS commercial_id, id_agence AS agence_id, type_location, date_debut, date_fin_prevue, date_retour_reelle, montant_total, statut, km_depart, km_retour, km_parcourus, observation, mode_paiement_import, reference_facture_import, date_facturation_import, statut_paiement, date_paiement_import, paye_import FROM location WHERE id_location = ?",
       [id],
     )
 
@@ -3835,6 +3965,7 @@ class MysqlSousLocationRepo implements SousLocationRepo {
       `SELECT l.id_sous_location AS id, l.numero_contrat AS reference,
               l.id_client AS client_id, l.id_vehicule_sous_location AS vehicle_id,
               v.immatriculation, l.id_commercial AS commercial_id,
+              l.id_agence AS agency_id,
               l.type_location, l.date_debut, l.date_fin_prevue, l.montant_total,
               l.statut, l.observation, l.mode_paiement_import,
               l.reference_facture_import, l.date_facturation_import,
@@ -3852,6 +3983,7 @@ class MysqlSousLocationRepo implements SousLocationRepo {
       vehiculeSousLocationId: num(row.vehicle_id),
       immatriculation: str(row.immatriculation),
       commercialId: numNull(row.commercial_id),
+      agenceId: numNull(row.agency_id),
       type:
         row.type_location === "LONGUE_DUREE"
           ? "Longue durée"
@@ -3889,8 +4021,10 @@ class MysqlSousLocationRepo implements SousLocationRepo {
            statut_paiement, observation, mode_paiement_import,
            reference_facture_import, date_facturation_import,
            date_paiement_import, paye_import, id_client,
-           id_vehicule_sous_location, id_commercial, id_administrateur)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           id_vehicule_sous_location, id_commercial, id_agence,
+           id_administrateur)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+                 (SELECT id_agence FROM commercial WHERE id_commercial = ?), ?)`,
         [
           input.type === "Longue durée" ? "LONGUE_DUREE" : "COURTE_DUREE",
           sqlDateTime(input.dateDebut),
@@ -3907,6 +4041,7 @@ class MysqlSousLocationRepo implements SousLocationRepo {
           input.clientId,
           input.vehiculeSousLocationId,
           input.commercialId ?? null,
+          input.commercialId ?? null,
           adminId,
         ],
       )
@@ -3920,8 +4055,7 @@ class MysqlSousLocationRepo implements SousLocationRepo {
 
       const departureDate = sqlDateTime(input.dateDebut)
       const returnDate =
-        input.dateRetourReelle ??
-        (input.statut === "TERMINEE" ? input.dateFin : null)
+        input.statut === "TERMINEE" ? input.dateFin : null
       if (returnDate) {
         await connection.query(
           "UPDATE sous_location SET date_retour_reelle = ? WHERE id_sous_location = ?",
@@ -4917,7 +5051,7 @@ class MysqlMouvementRepo implements MouvementRepo {
 
     typeLocation?: Location["type"]
 
-    clientId?: number
+    clientId?: number | null
 
     commercialId?: number
 
@@ -5163,7 +5297,7 @@ class MysqlMouvementRepo implements MouvementRepo {
 
             input.kilometrage,
 
-            input.clientId,
+            input.clientId ?? null,
 
             input.vehiculeId,
 

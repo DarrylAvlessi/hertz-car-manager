@@ -432,6 +432,16 @@ export interface Commercial {
   actif?: boolean
 }
 
+export interface CommercialAgencyAssignment {
+  agenceId: number
+
+  agence: string
+
+  dateDebut: string
+
+  dateFin: string | null
+}
+
 export interface CommercialInput {
   nom: string
 
@@ -476,6 +486,8 @@ export interface Location {
   vehiculeId: number
 
   commercialId: number | null
+
+  agenceId?: number | null
 
   reservationId?: number | null
 
@@ -992,6 +1004,10 @@ export interface CommercialRepo {
 
   get(id: number): Promise<Commercial | null>
 
+  transferToAgency(id: number, agenceId: number): Promise<Commercial | null>
+
+  agencyHistory?(id: number): Promise<CommercialAgencyAssignment[]>
+
   fiches(): Promise<CommercialFiche[]>
 
   create(input: CommercialInput, adminId: number): Promise<Commercial>
@@ -1103,6 +1119,8 @@ export interface SousLocation {
 
   commercialId: number | null
 
+  agenceId?: number | null
+
   type: LocationType
 
   dateDebut: string
@@ -1132,7 +1150,7 @@ export interface SousLocation {
 
 export type SousLocationInput = Omit<
   SousLocation,
-  "id" | "reference" | "immatriculation"
+  "id" | "reference" | "immatriculation" | "agenceId"
 > & {
   reference?: string | null
 }
@@ -1297,7 +1315,7 @@ export interface MouvementRepo {
 
     typeLocation?: Location["type"]
 
-    clientId?: number
+    clientId?: number | null
 
     commercialId?: number
 

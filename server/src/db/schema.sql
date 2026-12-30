@@ -130,6 +130,19 @@ CREATE TABLE IF NOT EXISTS commercial (
   CONSTRAINT fk_commercial_admin  FOREIGN KEY (id_administrateur) REFERENCES administrateur(id_administrateur)
 ) ENGINE=InnoDB;
 
+CREATE TABLE IF NOT EXISTS commercial_agence_historique (
+  id_commercial_agence_historique INT AUTO_INCREMENT PRIMARY KEY,
+  id_commercial                   INT NOT NULL,
+  id_agence                       INT NOT NULL,
+  date_debut                      DATETIME NOT NULL,
+  date_fin                        DATETIME NULL,
+  INDEX idx_commercial_agence_historique_dates (id_commercial, date_debut, date_fin),
+  CONSTRAINT fk_commercial_agence_historique_commercial
+    FOREIGN KEY (id_commercial) REFERENCES commercial(id_commercial) ON DELETE CASCADE,
+  CONSTRAINT fk_commercial_agence_historique_agence
+    FOREIGN KEY (id_agence) REFERENCES agence(id_agence) ON DELETE RESTRICT
+) ENGINE=InnoDB;
+
 -- Les clients des fichiers sont surtout des organisations (ONUDC, BOAD, UNESCO, SOGEA SATOM...)
 -- mais aussi des particuliers (Mme AFANOU, MR GOMEZ...)
 CREATE TABLE IF NOT EXISTS client (
@@ -344,7 +357,7 @@ CREATE TABLE IF NOT EXISTS location (
   id_lieu_retour      INT NULL,
   id_agence           INT NULL,                       -- par défaut : agence du commercial
   id_reservation      INT NULL UNIQUE,                -- 0..1 : une location peut être directe
-  id_client           INT NOT NULL,
+  id_client           INT NULL,
   id_vehicule         INT NOT NULL,
   id_commercial       INT NOT NULL,
   id_conducteur       INT NULL,
@@ -430,6 +443,7 @@ CREATE TABLE IF NOT EXISTS sous_location (
   id_client INT NOT NULL,
   id_vehicule_sous_location INT NOT NULL,
   id_commercial INT NULL,
+  id_agence INT NULL,
   id_administrateur INT NOT NULL,
   CONSTRAINT fk_sous_location_client FOREIGN KEY (id_client)
     REFERENCES client(id_client),
@@ -437,12 +451,15 @@ CREATE TABLE IF NOT EXISTS sous_location (
     REFERENCES vehicule_sous_location(id_vehicule_sous_location),
   CONSTRAINT fk_sous_location_commercial FOREIGN KEY (id_commercial)
     REFERENCES commercial(id_commercial) ON DELETE SET NULL,
+  CONSTRAINT fk_sous_location_agence FOREIGN KEY (id_agence)
+    REFERENCES agence(id_agence) ON DELETE SET NULL,
   CONSTRAINT fk_sous_location_admin FOREIGN KEY (id_administrateur)
     REFERENCES administrateur(id_administrateur),
   CONSTRAINT ck_sous_location_dates CHECK (date_fin_prevue > date_debut),
   INDEX idx_sous_location_vehicle_dates
     (id_vehicule_sous_location, date_debut, date_fin_prevue),
   INDEX idx_sous_location_client (id_client),
+  INDEX idx_sous_location_agence (id_agence),
   INDEX idx_sous_location_status (statut)
 ) ENGINE=InnoDB;
 

@@ -1,12 +1,15 @@
-import { useEffect, useState } from "react"
+import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import { apiFetch } from "@/shared/api/client"
 import Icon from "@/shared/components/Icon"
 import StatusBadge from "@/shared/components/StatusBadge"
 import WidgetTitle from "@/shared/components/WidgetTitle"
+import { gsap } from "gsap"
+import { prefersReducedMotion } from "@/shared/components/MotionPrimitives"
+import { CountUp, GlareHover, TiltedCard } from "@/shared/components/ReactBitsMotion"
 import {
   fetchOverviewStats,
   fetchRecentLocations,
-  formatCompactMillions,
+  formatFinancialNumber,
   formatMontant,
   type OverviewStats,
   type TableResult,
@@ -52,6 +55,7 @@ export default function OverviewPage({ onSeeLocations }: { onSeeLocations: () =>
   const [subData, setSubData] = useState<SubLocationDashboardData | null>(null)
   const [subError, setSubError] = useState<string | null>(null)
   const [hoveredBar, setHoveredBar] = useState<number | null>(null)
+  const overviewRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     let alive = true
@@ -95,6 +99,68 @@ export default function OverviewPage({ onSeeLocations }: { onSeeLocations: () =>
       alive = false
     }
   }, [scope])
+
+  useLayoutEffect(() => {
+    const el = overviewRef.current
+    if (!el || !stats || !recent || prefersReducedMotion()) return
+
+    const ctx = gsap.context(() => {
+      gsap.fromTo(
+        ".overview-kpi-card",
+        { autoAlpha: 0, y: 18, scale: 0.98 },
+        {
+          autoAlpha: 1,
+          y: 0,
+          scale: 1,
+          duration: 0.48,
+          stagger: 0.06,
+          ease: "power3.out",
+          clearProps: "transform",
+        },
+      )
+
+      gsap.fromTo(
+        ".chart-bars i",
+        { scaleY: 0 },
+        {
+          scaleY: 1,
+          duration: 0.65,
+          stagger: 0.05,
+          ease: "power3.out",
+          transformOrigin: "bottom",
+          clearProps: "transform",
+        },
+      )
+
+      gsap.fromTo(
+        ".donut",
+        { scale: 0.86, rotate: -18, autoAlpha: 0 },
+        {
+          scale: 1,
+          rotate: 0,
+          autoAlpha: 1,
+          duration: 0.7,
+          ease: "back.out(1.4)",
+          clearProps: "transform",
+        },
+      )
+
+      gsap.fromTo(
+        ".recent tbody tr",
+        { autoAlpha: 0, x: -12 },
+        {
+          autoAlpha: 1,
+          x: 0,
+          duration: 0.4,
+          stagger: 0.06,
+          ease: "power2.out",
+          clearProps: "transform",
+        },
+      )
+    }, el)
+
+    return () => ctx.revert()
+  }, [stats, recent, scope, subData])
 
   if (error) {
     return (
@@ -175,7 +241,9 @@ export default function OverviewPage({ onSeeLocations }: { onSeeLocations: () =>
   const maxSubRevenue = Math.max(...subRevenueByDate.map(({ amount }) => amount), 0)
   const cards: Array<{
     label: string
-    value: string
+    numericValue: number | null
+    formatter?: (v: number) => string
+    fallbackValue: string
     unit: string
     trend: string
     icon: string
@@ -184,15 +252,18 @@ export default function OverviewPage({ onSeeLocations }: { onSeeLocations: () =>
     ? [
         {
           label: "Chiffre d’affaires sous-locations",
-          value: subData ? formatCompactMillions(subRevenue) : "…",
-          unit: "F CFA",
+          numericValue: subData ? subRevenue : null,
+          formatter: formatFinancialNumber,
+          fallbackValue: "…",
+          unit: "FCFA",
           trend: `${subLocations.length} contrats enregistrés`,
           icon: "stats",
           positive: true,
         },
         {
           label: "Véhicules de sous-location",
-          value: subData ? String(subVehicleCount) : "…",
+          numericValue: subData ? subVehicleCount : null,
+          fallbackValue: "…",
           unit: "véhicules",
           trend: "hors parc automobile",
           icon: "car",
@@ -200,7 +271,8 @@ export default function OverviewPage({ onSeeLocations }: { onSeeLocations: () =>
         },
         {
           label: "Sous-locations actives",
-          value: subData ? String(activeSubLocations.length) : "…",
+          numericValue: subData ? activeSubLocations.length : null,
+          fallbackValue: "…",
           unit: "contrats",
           trend: "en cours ou en retard",
           icon: "rental",
@@ -208,7 +280,8 @@ export default function OverviewPage({ onSeeLocations }: { onSeeLocations: () =>
         },
         {
           label: "Véhicules disponibles",
-          value: subData ? String(subAvailableCount) : "…",
+          numericValue: subData ? subAvailableCount : null,
+          fallbackValue: "…",
           unit: `sur ${subVehicleCount}`,
           trend: `${subAvailability}% des véhicules sous-loués`,
           icon: "booking",
@@ -218,7 +291,9 @@ export default function OverviewPage({ onSeeLocations }: { onSeeLocations: () =>
     : [
     {
       label: "Chiffre d’affaires",
-      value: formatCompactMillions(stats.caTotal),
+      numericValue: stats.caTotal,
+      formatter: formatFinancialNumber,
+      fallbackValue: "—",
       unit: stats.devise,
       trend: stats.caCroissance,
       icon: "stats",
@@ -226,7 +301,8 @@ export default function OverviewPage({ onSeeLocations }: { onSeeLocations: () =>
     },
     {
       label: "Véhicules disponibles",
-      value: String(stats.vehiculesDisponibles),
+      numericValue: stats.vehiculesDisponibles,
+      fallbackValue: "—",
       unit: `sur ${stats.vehiculesTotal}`,
       trend: `${partDisponible}% du parc`,
       icon: "car",
@@ -234,7 +310,8 @@ export default function OverviewPage({ onSeeLocations }: { onSeeLocations: () =>
     },
     {
       label: "Locations actives",
-      value: String(stats.locationsActives),
+      numericValue: stats.locationsActives,
+      fallbackValue: "—",
       unit: "contrats",
       trend: "+3 aujourd’hui",
       icon: "rental",
@@ -242,7 +319,8 @@ export default function OverviewPage({ onSeeLocations }: { onSeeLocations: () =>
     },
     {
       label: "Réservations en attente",
-      value: String(stats.reservationsEnAttente),
+      numericValue: stats.reservationsEnAttente,
+      fallbackValue: "—",
       unit: "demandes",
       trend: "2 prioritaires",
       icon: "booking",
@@ -266,35 +344,57 @@ export default function OverviewPage({ onSeeLocations }: { onSeeLocations: () =>
         }))
 
   return (
-    <>
-      <div className="mb-4 flex justify-end">
-        <select
-          className="secondary status-filter"
+    <div ref={overviewRef} className="rb-overview-bento">
+      <div className="rb-scope-bar">
+        <div
+          className="rb-segmented-control"
+          role="tablist"
           aria-label="Périmètre des indicateurs du tableau de bord"
-          value={scope}
-          onChange={(event) => {
-            const value = event.currentTarget.value
-            if (value === "parc" || value === "sous-location") setScope(value)
-          }}
         >
-          <option value="parc">Indicateurs du parc</option>
-          <option value="sous-location">Indicateurs des sous-locations</option>
-        </select>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={scope === "parc"}
+            className={scope === "parc" ? "is-active" : ""}
+            onClick={() => setScope("parc")}
+          >
+            Indicateurs du parc
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={scope === "sous-location"}
+            className={scope === "sous-location" ? "is-active" : ""}
+            onClick={() => setScope("sous-location")}
+          >
+            Indicateurs des sous-locations
+          </button>
+        </div>
       </div>
       <section className="stats-grid">
-        {cards.map(({ label, value, unit, trend, icon, positive }) => (
-          <article key={label} className="overview-kpi-card">
-            <div className="stat-icon">
-              <Icon name={icon} />
-            </div>
-            <p>{label}</p>
-            <strong>
-              {value} <small>{unit}</small>
-            </strong>
-            <span className={positive ? "kpi-trend positive" : "kpi-trend"}>
-              <i className="trend-arrow">{positive ? "↑" : "•"}</i> {trend}
-            </span>
-          </article>
+        {cards.map(({ label, numericValue, formatter, fallbackValue, unit, trend, icon, positive }) => (
+          <TiltedCard key={label} tilt={3.5}>
+            <GlareHover>
+              <article className="overview-kpi-card">
+                <div className="stat-icon">
+                  <Icon name={icon} />
+                </div>
+                <p>{label}</p>
+                <strong>
+                  <CountUp
+                    to={numericValue}
+                    formatter={formatter}
+                    fallback={fallbackValue}
+                    duration={0.9}
+                  />{" "}
+                  <small>{unit}</small>
+                </strong>
+                <span className={positive ? "kpi-trend positive" : "kpi-trend"}>
+                  <i className="trend-arrow">{positive ? "↑" : "•"}</i> {trend}
+                </span>
+              </article>
+            </GlareHover>
+          </TiltedCard>
         ))}
       </section>
       <section className="dashboard-grid">
@@ -446,6 +546,6 @@ export default function OverviewPage({ onSeeLocations }: { onSeeLocations: () =>
           </table>
         </div>
       </section>
-    </>
+    </div>
   )
 }

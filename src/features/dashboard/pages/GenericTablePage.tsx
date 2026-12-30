@@ -22,7 +22,9 @@ import {
 
 import {
   fetchTable,
+  fetchCommercialAgencyHistory,
   filterTable,
+  type CommercialAgencyAssignmentDto,
   type CommercialFicheDto,
   type ReservationFicheDto,
   type TableResult,
@@ -34,6 +36,7 @@ import TablePagination, { TABLE_PAGE_SIZE } from "../components/TablePagination"
 
 import ClientCommercialModal from "../components/ClientCommercialModal"
 import ReservationModal from "../components/ReservationModal"
+import TransferCommercialAgencyModal from "../components/TransferCommercialAgencyModal"
 import type { DashboardOutletContext } from "../DashboardLayout"
 
 type ManagedModule = "Clients" | "Commerciaux"
@@ -231,6 +234,8 @@ export default function GenericTablePage({
     mode: "details" | "edit"
   } | null>(null)
 
+  const [agencyTransferId, setAgencyTransferId] = useState<number | null>(null)
+
   const [selectedReservation, setSelectedReservation] = useState<{
     id: number
     mode: "edit" | "history"
@@ -246,6 +251,14 @@ export default function GenericTablePage({
   const [detail, setDetail] = useState<{ row: string[]; id: number } | null>(
     null,
   )
+  const [detailAgencyHistory, setDetailAgencyHistory] = useState<
+    CommercialAgencyAssignmentDto[]
+  >([])
+  const [detailAgencyHistoryLoading, setDetailAgencyHistoryLoading] =
+    useState(false)
+  const [detailAgencyHistoryError, setDetailAgencyHistoryError] = useState<
+    string | null
+  >(null)
 
   const [deleting, setDeleting] = useState<{
     id: number
@@ -298,6 +311,41 @@ export default function GenericTablePage({
       alive = false
     }
   }, [module, refreshKey, localRefreshKey])
+
+  useEffect(() => {
+    let active = true
+    setDetailAgencyHistory([])
+    setDetailAgencyHistoryError(null)
+
+    if (!detail || module !== "Commerciaux") {
+      setDetailAgencyHistoryLoading(false)
+      return () => {
+        active = false
+      }
+    }
+
+    setDetailAgencyHistoryLoading(true)
+    fetchCommercialAgencyHistory(detail.id)
+      .then((history) => {
+        if (active) setDetailAgencyHistory(history)
+      })
+      .catch((cause: unknown) => {
+        if (active) {
+          setDetailAgencyHistoryError(
+            cause instanceof Error
+              ? cause.message
+              : "Chargement de l’historique des transferts impossible",
+          )
+        }
+      })
+      .finally(() => {
+        if (active) setDetailAgencyHistoryLoading(false)
+      })
+
+    return () => {
+      active = false
+    }
+  }, [detail?.id, module])
 
   const filtered = useMemo(() => {
     if (!data) return null
@@ -1321,6 +1369,25 @@ export default function GenericTablePage({
                     )}
                   {managedModule ? (
                     <>
+                      {module === "Commerciaux" &&
+                        row[
+                          filtered.headers.indexOf("Agence d’appartenance")
+                        ] !== "—" && (
+                          <button
+                            type="button"
+                            title="Transférer vers une autre agence"
+                            aria-label={`Transférer ${row[0]} vers une autre agence`}
+                            onClick={() =>
+                              setAgencyTransferId(
+                                filtered.ids[
+                                  (page - 1) * TABLE_PAGE_SIZE + i
+                                ]!,
+                              )
+                            }
+                          >
+                            <Icon name="arrow-right" size={17} />
+                          </button>
+                        )}
                       <button
                         type="button"
                         title={
@@ -1426,7 +1493,48 @@ export default function GenericTablePage({
             value: detail.row[index] ?? "—",
           }))}
           close={() => setDetail(null)}
-        />
+        >
+          {module === "Commerciaux" && (
+            <section className="detail-agency-history">
+              <h3>Historique des transferts d’agence</h3>
+              {detailAgencyHistoryLoading ? (
+                <p>Chargement de l’historique…</p>
+              ) : detailAgencyHistoryError ? (
+                <p role="alert">{detailAgencyHistoryError}</p>
+              ) : detailAgencyHistory.length === 0 ? (
+                <p>Aucun transfert d’agence enregistré.</p>
+              ) : (
+                <ol>
+                  {detailAgencyHistory.map((assignment, index) => {
+                    const startedBeforeTracking =
+                      assignment.dateDebut.startsWith("1970-01-01")
+                    const current = assignment.dateFin === null
+
+                    return (
+                      <li
+                        key={`${assignment.agenceId}-${assignment.dateDebut}-${index}`}
+                      >
+                        <strong>{assignment.agence}</strong>
+                        <span>
+                          {startedBeforeTracking
+                            ? "Avant le suivi des transferts"
+                            : csvDate(assignment.dateDebut)}
+                          {" — "}
+                          {assignment.dateFin
+                            ? csvDate(assignment.dateFin)
+                            : "Aujourd’hui"}
+                        </span>
+                        <span>
+                          {current ? "Agence actuelle" : "Transfert effectué"}
+                        </span>
+                      </li>
+                    )
+                  })}
+                </ol>
+              )}
+            </section>
+          )}
+        </DetailModal>
       )}
       {selectedRecord && managedModule && (
         <ClientCommercialModal
@@ -1437,6 +1545,16 @@ export default function GenericTablePage({
           onSaved={() => {
             setSelectedRecord(null)
 
+            setLocalRefreshKey((current) => current + 1)
+          }}
+        />
+      )}
+      {agencyTransferId !== null && (
+        <TransferCommercialAgencyModal
+          id={agencyTransferId}
+          close={() => setAgencyTransferId(null)}
+          onSaved={() => {
+            setAgencyTransferId(null)
             setLocalRefreshKey((current) => current + 1)
           }}
         />

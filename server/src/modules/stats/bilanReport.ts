@@ -174,15 +174,13 @@ function fr(value: number, decimals = 0): string {
 }
 
 function frRevenue(value: number, maximumFractionDigits = 2): string {
-  return new Intl.NumberFormat("fr-FR", {
+  return new Intl.NumberFormat("de-DE", {
     maximumFractionDigits,
   }).format(value)
 }
 
 function revenueLabel(value: number): string {
-  return Math.abs(value) < 1_000_000
-    ? `${frRevenue(value)} F CFA`
-    : `${frRevenue(value / 1_000_000, 8)} M F CFA`
+  return `${frRevenue(value)} FCFA`
 }
 
 function variation(current: number, previous: number, unit: "%" | "pts"): string {
@@ -232,7 +230,7 @@ function buildRange(
   debut: string,
   fin: string,
   segment: string,
-  commercialIds?: ReadonlySet<number>,
+  agenceId?: number,
 ) {
   const periodEndExclusive = shiftDay(fin, 1)
   const vehicles = sources.vehicles.filter((vehicle) =>
@@ -243,9 +241,7 @@ function buildRange(
   const validLocations = sources.locations.filter(
     (location) =>
       vehicleMap.has(location.vehiculeId) &&
-      (!commercialIds ||
-        (location.commercialId !== null &&
-          commercialIds.has(location.commercialId))),
+      (agenceId === undefined || location.agenceId === agenceId),
   )
   const rentalsStarted = validLocations.filter((location) => {
     const start = dayDate(location.dateDebut)
@@ -488,7 +484,7 @@ function parsePeriod(debut?: string, fin?: string): [string, string] {
   const today = new Date().toISOString().slice(0, 10)
   const [defaultStart, defaultEnd] = makeDefaultPeriod(today)
   const start = debut ?? defaultStart
-  const end = fin ? (fin > today ? today : fin) : defaultEnd
+  const end = fin || defaultEnd
   if (!/^\d{4}-\d{2}-\d{2}$/.test(start) || !/^\d{4}-\d{2}-\d{2}$/.test(end) || start > end) {
     throw new Error("Période statistique invalide : fournissez des dates ISO cohérentes.")
   }
@@ -546,6 +542,7 @@ export async function buildBilanReport(
       clientId: location.clientId,
       vehiculeId: location.vehiculeSousLocationId,
       commercialId: location.commercialId,
+      agenceId: location.agenceId,
       type: location.type,
       dateDebut: location.dateDebut,
       dateFin: location.dateFin,
@@ -590,14 +587,6 @@ export async function buildBilanReport(
   if (options.agenceId !== undefined && selectedAgency === null) {
     throw badRequest("Agence statistique introuvable.")
   }
-  const commercialIds =
-    options.agenceId === undefined
-      ? undefined
-      : new Set(
-          commercials
-            .filter((commercial) => commercial.agenceId === options.agenceId)
-            .map((commercial) => commercial.id),
-        )
   const sources: ReportSources = {
     vehicles,
     locations,
@@ -606,7 +595,7 @@ export async function buildBilanReport(
     commercials,
     sinistres,
   }
-  const current = buildRange(sources, debut, fin, segment, commercialIds)
+  const current = buildRange(sources, debut, fin, segment, options.agenceId)
   const periodLength = Math.floor((utcDay(fin) - utcDay(debut)) / DAY_MS) + 1
   const previousEnd = shiftDay(debut, -1)
   const previousStart = shiftDay(previousEnd, -(periodLength - 1))
@@ -615,7 +604,7 @@ export async function buildBilanReport(
     previousStart,
     previousEnd,
     segment,
-    commercialIds,
+    options.agenceId,
   ).summary
   const summary = current.summary
   const keys = current.monthRows.map((month) => month.key)

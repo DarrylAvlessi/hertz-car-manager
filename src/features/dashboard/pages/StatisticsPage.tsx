@@ -22,6 +22,7 @@ import {
 import Icon from "@/shared/components/Icon"
 
 import { apiFetch, exportUrl } from "@/shared/api/client"
+import { formatFinancialNumber } from "@/shared/data/dashboardService"
 
 interface MonthlyReport {
   key: string
@@ -192,16 +193,9 @@ function progressColors(values: number[]): string[] {
 }
 
 const money = (value: number) =>
-  `${new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 2 }).format(value)} F CFA`
+  `${formatFinancialNumber(value)} FCFA`
 
-const reportRevenue = (value: number) =>
-  Math.abs(value) < 1_000_000
-    ? money(value)
-    : `${new Intl.NumberFormat("fr-FR", {
-        maximumFractionDigits: 8,
-      }).format(value / 1_000_000)} M F CFA`
-
-const revenueFromMillions = (value: number) => reportRevenue(value * 1_000_000)
+const revenueFromMillions = (value: number) => money(value * 1_000_000)
 
 const percent = (value: number, precision = 1) =>
   `${new Intl.NumberFormat("fr-FR", {
@@ -1466,7 +1460,6 @@ export default function StatisticsPage() {
                 Date de fin
                 <input
                   type="date"
-                  max={todayKey}
                   value={pdfEndDate}
                   onChange={(event) => {
                     setPdfEndDate(event.target.value)

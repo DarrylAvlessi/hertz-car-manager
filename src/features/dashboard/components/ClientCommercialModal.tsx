@@ -540,6 +540,7 @@ export default function ClientCommercialModal({
                       <select
                         className={fieldClass}
                         value={commercialDraft.agenceId}
+                        disabled={commercial?.agenceId != null}
                         onChange={(event) =>
                           setCommercialDraft((current) => ({
                             ...current,
@@ -562,6 +563,7 @@ export default function ClientCommercialModal({
                       <select
                         className={fieldClass}
                         value={commercialDraft.agenceId}
+                        disabled={commercial?.agenceId != null}
                         onChange={(event) =>
                           setCommercialDraft((current) => ({
                             ...current,
@@ -790,7 +792,7 @@ export default function ClientCommercialModal({
                 <strong>{commercial.ventesConclues}</strong>
               </article>
               <article>
-                <p>Chiffre d’affaires</p>
+                <p>Chiffre d’affaires cumulé (toutes agences)</p>
                 <strong>{formatMontant(commercial.chiffreAffaires)}</strong>
               </article>
               <article>

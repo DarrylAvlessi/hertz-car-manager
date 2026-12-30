@@ -284,17 +284,27 @@ def commercial_story(data, styles):
             ("Performance locations", commercial.get("performance")),
         ], styles),
         Spacer(1, 3 * mm),
-        section("Opérations réalisées", styles),
+        section("Opérations réalisées par agence", styles),
     ]
-    rows = [[
-        row.get("type"), row.get("reference"), date_label(row.get("date")),
-        row.get("vehicule"), row.get("details"), money(row.get("montant")),
-        row.get("statut"),
-    ] for row in activities]
-    story.append(activity_table(
-        ["Opération", "Référence", "Date", "Véhicule", "Détails", "Montant", "Statut"],
-        rows, [21 * mm, 24 * mm, 21 * mm, 24 * mm, 44 * mm, 25 * mm, 21 * mm], styles,
-    ))
+    activities_by_agency = {}
+    for row in activities:
+        activities_by_agency.setdefault(row.get("agence") or "Sans agence", []).append(row)
+    if not activities_by_agency:
+        story.append(activity_table(
+            ["Opération", "Référence", "Date", "Véhicule", "Détails", "Montant", "Statut"],
+            [], [21 * mm, 24 * mm, 21 * mm, 24 * mm, 44 * mm, 25 * mm, 21 * mm], styles,
+        ))
+    for agency, agency_activities in activities_by_agency.items():
+        story.append(section(f"Agence : {agency}", styles))
+        rows = [[
+            row.get("type"), row.get("reference"), date_label(row.get("date")),
+            row.get("vehicule"), row.get("details"), money(row.get("montant")),
+            row.get("statut"),
+        ] for row in agency_activities]
+        story.append(activity_table(
+            ["Opération", "Référence", "Date", "Véhicule", "Détails", "Montant", "Statut"],
+            rows, [21 * mm, 24 * mm, 21 * mm, 24 * mm, 44 * mm, 25 * mm, 21 * mm], styles,
+        ))
     return story
 
 

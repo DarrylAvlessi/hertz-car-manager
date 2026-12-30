@@ -1,0 +1,888 @@
+/* ═══════════════════════════════════════════════════════════
+   HERTZ BÉNIN — MOTION DESIGN SYSTEM
+   ═══════════════════════════════════════════════════════════ */
+
+/* ── Scroll Progress Bar ─────────────────────────────────── */
+.motion-scroll-progress {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: linear-gradient(90deg, #ffd100 0%, #ffe666 100%);
+  transform-origin: left center;
+  transform: scaleX(0);
+  z-index: 60;
+  pointer-events: none;
+  box-shadow: 0 0 10px rgba(255, 209, 0, 0.55);
+}
+
+/* ── Magnetic Wrapper ────────────────────────────────────── */
+.motion-magnetic {
+  display: inline-flex;
+  will-change: transform;
+}
+
+/* ── Button Sheen Sweep ──────────────────────────────────── */
+.motion-btn-sheen {
+  position: relative;
+  overflow: hidden;
+}
+.motion-btn-sheen::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: -120%;
+  width: 65%;
+  height: 100%;
+  background: linear-gradient(
+    110deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.42) 50%,
+    transparent 100%
+  );
+  transform: skewX(-20deg);
+  transition: left 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+}
+.motion-btn-sheen:hover::before {
+  left: 140%;
+}
+
+/* ── Public Header Glass Morph on Scroll ─────────────────── */
+.motion-home .public-header {
+  background: rgba(255, 255, 255, 0.96);
+  transition:
+    height 0.32s cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 0.32s ease,
+    box-shadow 0.32s ease,
+    backdrop-filter 0.32s ease;
+}
+.motion-home .public-header.is-scrolled {
+  height: 74px;
+  background: rgba(255, 255, 255, 0.86);
+  backdrop-filter: blur(14px);
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.08);
+}
+.motion-home .public-header.is-scrolled nav > button.active {
+  padding: 27px 0 24px;
+}
+
+/* ── Hero Motion Enhancements ────────────────────────────── */
+.motion-home .home-hero {
+  min-height: 690px;
+  height: clamp(640px, 86vh, 820px);
+}
+.home-photo-stack {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  will-change: transform;
+}
+.hero-slide {
+  position: absolute;
+  inset: 0;
+  background-position: center 40%;
+  background-size: cover;
+  opacity: 0;
+  will-change: transform, opacity;
+}
+.hero-slide.is-active {
+  opacity: 1;
+}
+.hero-slider-controls {
+  position: absolute;
+  left: 50%;
+  bottom: 24px;
+  transform: translateX(-50%);
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 18px;
+  background: rgba(11, 11, 11, 0.58);
+  backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+.hero-slide-caption {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+.hero-slide-caption small {
+  color: var(--yellow);
+  font-weight: 800;
+  font-size: 9px;
+}
+.hero-slide-caption span {
+  color: rgba(255, 255, 255, 0.85);
+  font-weight: 600;
+}
+.hero-slider-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.hero-slider-dot {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  color: rgba(255, 255, 255, 0.5);
+  transition: color 0.2s ease;
+}
+.hero-slider-dot:hover,
+.hero-slider-dot.is-active {
+  color: white;
+}
+.hero-slider-num {
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+}
+.hero-slider-track {
+  width: 36px;
+  height: 2px;
+  background: rgba(255, 255, 255, 0.22);
+  position: relative;
+  overflow: hidden;
+  display: block;
+}
+.hero-slider-dot.is-active .hero-slider-track {
+  width: 56px;
+}
+.hero-slider-fill {
+  position: absolute;
+  inset: 0;
+  background: var(--yellow);
+  transform-origin: left center;
+  transform: scaleX(0);
+}
+.hero-grid-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, 0.04) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.04) 1px, transparent 1px);
+  background-size: 84px 84px;
+  mask-image: radial-gradient(circle at 30% 45%, rgba(0, 0, 0, 0.85), transparent 72%);
+}
+.hero-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 22px;
+  padding: 8px 14px;
+  border: 1px solid rgba(255, 209, 0, 0.35);
+  background: rgba(11, 11, 11, 0.65);
+  backdrop-filter: blur(8px);
+  color: var(--yellow);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+.hero-pill-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--yellow);
+  box-shadow: 0 0 10px rgba(255, 209, 0, 0.9);
+  animation: pulse-dot 2.2s ease-in-out infinite;
+}
+.hero-line {
+  display: block;
+  overflow: hidden;
+}
+.hero-line-inner {
+  display: inline-block;
+  will-change: transform, opacity;
+}
+.hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 20px;
+}
+.hero-ghost-link {
+  color: rgba(255, 255, 255, 0.82);
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  text-decoration: none;
+  padding: 12px 4px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.25);
+  transition: color 0.2s ease, border-color 0.2s ease, transform 0.2s ease;
+}
+.hero-ghost-link:hover {
+  color: var(--yellow);
+  border-bottom-color: var(--yellow);
+  transform: translateX(3px);
+}
+
+.hero-scroll-cue {
+  position: absolute;
+  left: 7vw;
+  bottom: 26px;
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  color: rgba(255, 255, 255, 0.65);
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.2em;
+  text-decoration: none;
+  transition: color 0.2s ease;
+}
+.hero-scroll-cue:hover {
+  color: var(--yellow);
+}
+.hero-scroll-line {
+  width: 1px;
+  height: 34px;
+  background: rgba(255, 255, 255, 0.22);
+  position: relative;
+  overflow: hidden;
+}
+.hero-scroll-line::after {
+  content: "";
+  position: absolute;
+  top: -100%;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  background: var(--yellow);
+  animation: motionScrollDrop 1.8s cubic-bezier(0.65, 0, 0.35, 1) infinite;
+}
+@keyframes motionScrollDrop {
+  0% { top: -100%; }
+  50% { top: 0%; }
+  100% { top: 100%; }
+}
+
+/* ── Infinite Kinetic Marquee ────────────────────────────── */
+.motion-marquee {
+  background: #0b0b0b;
+  color: #f4f4f1;
+  border-top: 1px solid #222;
+  border-bottom: 1px solid #222;
+  overflow: hidden;
+  padding: 15px 0;
+  user-select: none;
+}
+.motion-marquee-track {
+  display: flex;
+  width: max-content;
+  animation: motionMarquee 32s linear infinite;
+}
+.motion-marquee:hover .motion-marquee-track {
+  animation-play-state: paused;
+}
+.motion-marquee-group {
+  display: flex;
+  align-items: center;
+}
+.motion-marquee-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 22px;
+  padding-right: 22px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.motion-marquee-item i {
+  font-style: normal;
+  color: var(--yellow);
+  font-size: 9px;
+}
+@keyframes motionMarquee {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}
+
+/* ── Spotlight 3D Module Cards ───────────────────────────── */
+.motion-spotlight-card {
+  position: relative;
+  overflow: hidden;
+  will-change: transform;
+  transform-style: preserve-3d;
+}
+.motion-spotlight-glow {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: var(--spot-opacity, 0);
+  background: radial-gradient(
+    340px circle at var(--spot-x, 50%) var(--spot-y, 50%),
+    rgba(255, 209, 0, 0.16),
+    transparent 65%
+  );
+  transition: opacity 0.28s ease;
+}
+
+/* ── Interactive Workflow Showcase ───────────────────────── */
+.motion-workflow-section {
+  padding: 96px 7vw;
+  background: #f4f4f1;
+  border-top: 1px solid var(--line);
+}
+.motion-workflow-header {
+  display: grid;
+  grid-template-columns: 1.2fr 0.8fr;
+  gap: 48px;
+  align-items: end;
+  margin-bottom: 48px;
+}
+.motion-workflow-header h2 {
+  margin: 0;
+  font-size: clamp(32px, 3.6vw, 48px);
+  line-height: 1.04;
+  letter-spacing: -0.04em;
+}
+.motion-workflow-sub {
+  margin: 0;
+  color: #666;
+  font-size: 15px;
+  line-height: 1.7;
+}
+.motion-workflow-grid {
+  display: grid;
+  grid-template-columns: 0.95fr 1.05fr;
+  gap: 28px;
+  align-items: stretch;
+}
+.motion-workflow-tabs {
+  display: grid;
+  gap: 10px;
+}
+.motion-workflow-tab {
+  display: grid;
+  grid-template-columns: 42px 1fr 24px;
+  align-items: center;
+  gap: 16px;
+  padding: 20px 22px;
+  border: 1px solid var(--line);
+  background: white;
+  text-align: left;
+  transition:
+    transform 0.22s ease,
+    border-color 0.22s ease,
+    box-shadow 0.22s ease,
+    background-color 0.22s ease;
+}
+.motion-workflow-tab:hover {
+  transform: translateX(4px);
+  border-color: #bbb;
+}
+.motion-workflow-tab.is-active {
+  background: #0b0b0b;
+  color: white;
+  border-color: #0b0b0b;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.14);
+}
+.motion-tab-num {
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  background: #f4f4f1;
+  color: #111;
+  font-size: 11px;
+  font-weight: 900;
+  transition: background-color 0.22s ease;
+}
+.motion-workflow-tab.is-active .motion-tab-num {
+  background: var(--yellow);
+}
+.motion-workflow-tab strong {
+  display: block;
+  font-size: 15px;
+  letter-spacing: -0.01em;
+}
+.motion-workflow-tab small {
+  display: block;
+  margin-top: 3px;
+  color: #888;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+}
+.motion-workflow-tab.is-active small {
+  color: #aaa;
+}
+.motion-tab-arrow {
+  opacity: 0.35;
+  transition: transform 0.22s ease, opacity 0.22s ease, color 0.22s ease;
+}
+.motion-workflow-tab.is-active .motion-tab-arrow {
+  opacity: 1;
+  color: var(--yellow);
+  transform: translateX(4px);
+}
+
+.motion-workflow-preview {
+  padding: 38px;
+  background: #111;
+  color: white;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  border: 1px solid #242424;
+  position: relative;
+  overflow: hidden;
+}
+.motion-workflow-preview::after {
+  content: "";
+  position: absolute;
+  top: -80px;
+  right: -80px;
+  width: 240px;
+  height: 240px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 209, 0, 0.16), transparent 70%);
+  pointer-events: none;
+}
+.motion-preview-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 28px;
+}
+.motion-preview-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  background: rgba(255, 209, 0, 0.12);
+  border: 1px solid rgba(255, 209, 0, 0.35);
+  color: var(--yellow);
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+}
+.motion-preview-badge i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--yellow);
+}
+.motion-preview-step {
+  color: #777;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+}
+.motion-workflow-preview h3 {
+  margin: 0 0 14px;
+  font-size: clamp(24px, 2.4vw, 32px);
+  line-height: 1.15;
+  letter-spacing: -0.03em;
+}
+.motion-workflow-preview > p {
+  margin: 0 0 34px;
+  color: #b8b8b8;
+  font-size: 14px;
+  line-height: 1.75;
+}
+.motion-preview-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 14px;
+  padding-top: 24px;
+  border-top: 1px solid #262626;
+}
+.motion-preview-metric small {
+  display: block;
+  color: #888;
+  font-size: 9px;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  margin-bottom: 6px;
+}
+.motion-preview-metric strong {
+  font-size: 18px;
+  color: var(--yellow);
+}
+
+/* ── Home CTA Ambient Glow ───────────────────────────────── */
+.motion-home .home-cta {
+  position: relative;
+  overflow: hidden;
+}
+.home-cta-glow {
+  position: absolute;
+  left: -120px;
+  bottom: -140px;
+  width: 420px;
+  height: 420px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 209, 0, 0.14), transparent 70%);
+  pointer-events: none;
+}
+
+/* ── Login Page Motion Enhancements ──────────────────────── */
+.motion-login-page .login-visual {
+  position: relative;
+  overflow: hidden;
+}
+.login-visual-bg {
+  position: absolute;
+  inset: 0;
+  background-position: center;
+  background-size: cover;
+  z-index: 0;
+  will-change: transform;
+}
+.login-accent-bar {
+  width: 72px;
+  height: 4px;
+  margin: 18px 0;
+  background: var(--yellow);
+  transform-origin: left center;
+}
+
+/* ── Dashboard Notification Panel Entrance ───────────────── */
+.notification-panel {
+  animation: scaleIn 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+  transform-origin: top right;
+}
+
+/* ── Responsive Adjustments ──────────────────────────────── */
+@media (max-width: 1100px) {
+  .hero-scroll-cue {
+    display: none;
+  }
+  .hero-slider-controls {
+    left: 7vw;
+    transform: none;
+  }
+}
+@media (max-width: 960px) {
+  .motion-workflow-header,
+  .motion-workflow-grid {
+    grid-template-columns: 1fr;
+  }
+  .module-cards {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+@media (max-width: 640px) {
+  .module-cards {
+    grid-template-columns: 1fr;
+  }
+  .motion-preview-metrics {
+    grid-template-columns: 1fr;
+  }
+  .hero-slider-controls {
+    left: 5vw;
+    right: 5vw;
+    bottom: 110px;
+    padding: 8px 12px;
+  }
+  .hero-slider-track {
+    width: 22px;
+  }
+  .hero-slider-dot.is-active .hero-slider-track {
+    width: 34px;
+  }
+}
+
+/* ── Reduced Motion Safety ───────────────────────────────── */
+@media (prefers-reduced-motion: reduce) {
+  .motion-marquee-track,
+  .hero-pill-dot,
+  .hero-scroll-line::after,
+  .notification-panel,
+  .rb-shiny-text {
+    animation: none !important;
+  }
+  .motion-btn-sheen::before,
+  .rb-glare-beam {
+    display: none;
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════
+   REACT BITS + ESPACE RESPONSABLE MOTION SYSTEM
+   ═══════════════════════════════════════════════════════════ */
+
+.rb-blur-text {
+  display: inline-flex;
+  flex-wrap: wrap;
+}
+.rb-blur-word {
+  display: inline-block;
+  will-change: transform, opacity, filter;
+}
+
+.rb-shiny-text {
+  display: inline-block;
+  background: linear-gradient(
+    110deg,
+    #747474 0%,
+    #747474 40%,
+    #111 50%,
+    #747474 60%,
+    #747474 100%
+  );
+  background-size: 220% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: rbShine 4.5s linear infinite;
+}
+@keyframes rbShine {
+  0% { background-position: 120% 0; }
+  100% { background-position: -120% 0; }
+}
+
+.rb-glare-hover {
+  position: relative;
+  overflow: hidden;
+}
+.rb-glare-beam {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    115deg,
+    transparent 20%,
+    rgba(255, 255, 255, 0.28) 50%,
+    transparent 80%
+  );
+  transform: translateX(-130%) skewX(-18deg);
+  transition: transform 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+}
+.rb-glare-hover:hover .rb-glare-beam {
+  transform: translateX(130%) skewX(-18deg);
+}
+
+.rb-click-spark {
+  position: relative;
+}
+.rb-click-spark-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 90;
+}
+
+.rb-tilted-card {
+  will-change: transform;
+  transform-style: preserve-3d;
+}
+
+/* ── Route Transition Progress Bar ───────────────────────── */
+.workspace-content {
+  position: relative;
+}
+.rb-route-progress {
+  position: fixed;
+  top: 70px;
+  left: 238px;
+  right: 0;
+  height: 2px;
+  background: linear-gradient(90deg, var(--yellow), #ffe97d);
+  transform-origin: left center;
+  transform: scaleX(0);
+  opacity: 0;
+  z-index: 15;
+  pointer-events: none;
+}
+@media (max-width: 850px) {
+  .rb-route-progress {
+    left: 0;
+  }
+}
+
+/* ── Espace Responsable Shell Redesign ───────────────────── */
+.rb-dashboard .sidebar {
+  background: linear-gradient(180deg, #0b0b0b 0%, #121212 100%);
+  border-right: 1px solid #1f1f1f;
+}
+.rb-dashboard .sidebar nav button {
+  position: relative;
+  border-radius: 8px;
+  border-left: 0;
+  transition:
+    color 0.2s ease,
+    background-color 0.2s ease,
+    transform 0.2s ease;
+}
+.rb-dashboard .sidebar nav button:hover:not(.active) {
+  transform: translateX(3px);
+  background: rgba(255, 255, 255, 0.05);
+}
+.rb-dashboard .sidebar nav button.active {
+  background: rgba(255, 209, 0, 0.12);
+  color: #fff;
+  box-shadow: inset 3px 0 0 var(--yellow);
+}
+.rb-dashboard .sidebar-group .nested.active {
+  border-left: 0;
+  background: rgba(255, 209, 0, 0.1);
+  box-shadow: inset 3px 0 0 var(--yellow);
+}
+
+.rb-dash-header {
+  background: rgba(255, 255, 255, 0.88);
+  backdrop-filter: blur(14px);
+  border-bottom: 1px solid rgba(222, 222, 217, 0.85);
+  gap: 16px;
+}
+.rb-header-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.rb-breadcrumb-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 13px;
+  border-radius: 999px;
+  background: #f4f4f1;
+  border: 1px solid #e4e4df;
+  font-size: 10px;
+  white-space: nowrap;
+}
+.rb-breadcrumb-pill i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--yellow);
+  box-shadow: 0 0 0 3px rgba(255, 209, 0, 0.22);
+}
+.rb-breadcrumb-pill span {
+  color: #777;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+.rb-breadcrumb-pill small {
+  color: #bbb;
+}
+.rb-breadcrumb-pill strong {
+  color: #111;
+  font-size: 10px;
+  font-weight: 800;
+}
+@media (max-width: 1120px) {
+  .rb-breadcrumb-pill {
+    display: none;
+  }
+}
+
+.rb-dash-header .rb-search-pill {
+  width: min(380px, 42%);
+  border-radius: 999px;
+  border: 1px solid #e5e5e0;
+  background: #f8f8f5;
+  padding: 8px 15px;
+}
+.rb-dash-header .rb-search-pill:focus-within {
+  background: white;
+  border-color: #111;
+  box-shadow: 0 0 0 3px rgba(255, 209, 0, 0.22);
+}
+
+/* ── Global Dashboard Cards, Tables & Controls ───────────── */
+.rb-dashboard .data-card,
+.rb-dashboard .report-card,
+.rb-dashboard .recent,
+.rb-dashboard .dashboard-grid > article,
+.rb-dashboard .stats-grid article {
+  border-radius: 12px;
+  border-color: #e4e4df;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03);
+  transition:
+    transform 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 0.24s ease;
+}
+.rb-dashboard .data-card:hover,
+.rb-dashboard .report-card:hover,
+.rb-dashboard .recent:hover,
+.rb-dashboard .dashboard-grid > article:hover {
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.06);
+  border-color: #d4d4ce;
+}
+
+.rb-dashboard tbody tr {
+  transition: background-color 0.18s ease, box-shadow 0.18s ease;
+}
+.rb-dashboard tbody tr:hover td:first-child {
+  box-shadow: inset 3px 0 0 var(--yellow);
+}
+.rb-dashboard tbody tr:hover td {
+  background: #f9f9f6;
+}
+
+.rb-dashboard .primary,
+.rb-dashboard .secondary {
+  border-radius: 8px;
+}
+
+/* ── Overview Segmented Control ──────────────────────────── */
+.rb-scope-bar {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 18px;
+}
+.rb-segmented-control {
+  display: inline-flex;
+  padding: 4px;
+  gap: 4px;
+  background: #e9e9e4;
+  border-radius: 10px;
+  border: 1px solid #deded8;
+}
+.rb-segmented-control button {
+  padding: 8px 16px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: #666;
+  font-size: 10px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  transition:
+    background-color 0.22s ease,
+    color 0.22s ease,
+    box-shadow 0.22s ease;
+}
+.rb-segmented-control button.is-active {
+  background: #0b0b0b;
+  color: var(--yellow);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.14);
+}
+
+/* ── Admin Accounts Bento Grid ───────────────────────────── */
+.rb-admin-grid {
+  display: grid;
+  grid-template-columns: 0.95fr 1.05fr;
+  gap: 20px;
+  align-items: start;
+}
+@media (max-width: 1024px) {
+  .rb-admin-grid {
+    grid-template-columns: 1fr;
+  }
+}

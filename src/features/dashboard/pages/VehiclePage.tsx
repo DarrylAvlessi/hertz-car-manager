@@ -902,7 +902,16 @@ function StatusModal({
             typeLocation:
               status === "MISE_EN_LOCATION" ? locationType : undefined,
             clientId:
-              status === "MISE_EN_LOCATION" ? Number(clientId) : undefined,
+              status === "MISE_EN_LOCATION" &&
+              clients.some((client) => String(client.id) === clientId)
+                ? Number(clientId)
+                : undefined,
+            clientNom:
+              status === "MISE_EN_LOCATION" &&
+              clientId.trim() &&
+              !clients.some((client) => String(client.id) === clientId)
+                ? clientId.trim()
+                : undefined,
             commercialId:
               status === "MISE_EN_LOCATION" || status === "ENVOI_GARAGE"
                 ? Number(commercialId)
@@ -1085,7 +1094,7 @@ function StatusModal({
                 </select>
               </label>
               <label>
-                <span>Client</span>
+                <span>Client (facultatif)</span>
                 <SearchableSelect
                   value={clientId}
                   onChange={setClientId}
@@ -1094,7 +1103,7 @@ function StatusModal({
                     label: client.nom,
                   }))}
                   placeholder="Rechercher un client…"
-                  required
+                  allowCustomValue
                 />
               </label>
               <label>

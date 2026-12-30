@@ -25,6 +25,13 @@ import { gsap } from "gsap"
 
 import AddModal from "./components/AddModal"
 import ProfileModal from "./components/ProfileModal"
+import {
+  BlurText,
+  ClickSpark,
+  DashboardMotionStage,
+  ShinyText,
+} from "@/shared/components/ReactBitsMotion"
+import { prefersReducedMotion } from "@/shared/components/MotionPrimitives"
 
 import type { DashboardModule } from "@/shared/data/types"
 
@@ -361,38 +368,66 @@ export default function DashboardLayout() {
   )
   const [mobileNavOpen, setMobileNavOpen] = useState(false)
   const contentRef = useRef<HTMLDivElement>(null)
+  const rentalNavRef = useRef<HTMLDivElement>(null)
+  const fleetNavRef = useRef<HTMLDivElement>(null)
 
   const module = moduleFromPath(location.pathname)
+
+  const activeCategory = useMemo(() => {
+    if (RENTAL_NAV.some((item) => item.to === location.pathname)) {
+      return "Gestion location"
+    }
+    if (FLEET_NAV.some((item) => item.to === location.pathname)) {
+      return "Parc automobile"
+    }
+    return "Pilotage"
+  }, [location.pathname])
 
   useEffect(() => {
     setMobileNavOpen(false)
   }, [location.pathname])
 
   useLayoutEffect(() => {
+    if (!rentalOpen || !rentalNavRef.current || prefersReducedMotion()) return
+    const items = rentalNavRef.current.querySelectorAll("button")
+    if (!items.length) return
+    gsap.fromTo(
+      items,
+      { autoAlpha: 0, x: -10 },
+      { autoAlpha: 1, x: 0, duration: 0.28, stagger: 0.04, ease: "power2.out" },
+    )
+  }, [rentalOpen])
+
+  useLayoutEffect(() => {
+    if (!fleetOpen || !fleetNavRef.current || prefersReducedMotion()) return
+    const items = fleetNavRef.current.querySelectorAll("button")
+    if (!items.length) return
+    gsap.fromTo(
+      items,
+      { autoAlpha: 0, x: -10 },
+      { autoAlpha: 1, x: 0, duration: 0.25, stagger: 0.025, ease: "power2.out" },
+    )
+  }, [fleetOpen])
+
+  useLayoutEffect(() => {
     const content = contentRef.current
-    if (
-      !content ||
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches
-    )
-      return
+    if (!content || prefersReducedMotion()) return
 
-    const elements = content.querySelectorAll(
-      ".page-heading, .data-card, .dashboard-grid, .stats-grid, .report-card",
-    )
-    if (!elements.length) return
-
-    const context = gsap.context(() => {
-      gsap.fromTo(elements, { autoAlpha: 0, y: 18 }, {
-        autoAlpha: 1,
-        y: 0,
-        duration: 0.45,
-        stagger: 0.07,
-        ease: "power2.out",
-        clearProps: "transform",
-      })
-    }, content)
-
-    return () => context.revert()
+    const bar = content.querySelector(".rb-route-progress")
+    if (bar) {
+      gsap.fromTo(
+        bar,
+        { scaleX: 0, autoAlpha: 1 },
+        {
+          scaleX: 1,
+          duration: 0.42,
+          ease: "power2.out",
+          onComplete: () => {
+            gsap.to(bar, { autoAlpha: 0, duration: 0.25 })
+          },
+        },
+      )
+    }
   }, [location.pathname])
 
   const subtitle = useMemo(
@@ -457,7 +492,8 @@ export default function DashboardLayout() {
   }
 
   return (
-    <main className="dashboard">
+    <ClickSpark sparkColor="#ffd100" sparkCount={8} sparkRadius={20}>
+      <main className="dashboard rb-dashboard">
       {mobileNavOpen && (
         <div
           className="sidebar-backdrop"
@@ -551,7 +587,7 @@ export default function DashboardLayout() {
               </span>
             </button>
             {rentalOpen && (
-              <div id="rental-navigation">
+              <div id="rental-navigation" ref={rentalNavRef}>
                 {RENTAL_NAV.map((item) => (
                   <button
                     key={item.label}
@@ -595,7 +631,7 @@ export default function DashboardLayout() {
               </span>
             </button>
             {fleetOpen && (
-              <div id="fleet-navigation">
+              <div id="fleet-navigation" ref={fleetNavRef}>
                 {FLEET_NAV.map((item) => (
                   <button
                     key={item.label}
@@ -636,17 +672,25 @@ export default function DashboardLayout() {
             {successMessage}
           </div>
         )}
-        <header className="dash-header">
-          <button
-            type="button"
-            className="mobile-menu-btn"
-            onClick={() => setMobileNavOpen((o) => !o)}
-            aria-label={mobileNavOpen ? "Fermer le menu" : "Ouvrir le menu"}
-          >
-            <Icon name={mobileNavOpen ? "close" : "menu"} size={20} />
-          </button>
-          <label>
-            <Icon name="search" size={18} />
+        <header className="dash-header rb-dash-header">
+          <div className="rb-header-left">
+            <button
+              type="button"
+              className="mobile-menu-btn"
+              onClick={() => setMobileNavOpen((o) => !o)}
+              aria-label={mobileNavOpen ? "Fermer le menu" : "Ouvrir le menu"}
+            >
+              <Icon name={mobileNavOpen ? "close" : "menu"} size={20} />
+            </button>
+            <span className="rb-breadcrumb-pill">
+              <i aria-hidden="true" />
+              <span>{activeCategory}</span>
+              <small>·</small>
+              <strong>{module}</strong>
+            </span>
+          </div>
+          <label className="rb-search-pill">
+            <Icon name="search" size={16} />
             <input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
@@ -756,41 +800,46 @@ export default function DashboardLayout() {
         </header>
 
         <div className="workspace-content" ref={contentRef}>
-          {module !== "Véhicules" && (
-            <div
-              className={
-                module === "Locations"
-                  ? "page-heading locations-page-heading"
-                  : module === "Réservations"
-                    ? "page-heading vehicle-page-heading reservation-page-heading"
-                    : module === "Contraventions"
-                      ? "page-heading contravention-page-heading"
-                      : "page-heading"
-              }
-            >
-              <div>
-                <p className="kicker">
-                  HERTZ BÉNIN · {formatCurrentDate(currentDate)}
-                </p>
-                <h1>{module}</h1>
-                <p>{subtitle}</p>
+          <div className="rb-route-progress" aria-hidden="true" />
+          <DashboardMotionStage routeKey={location.pathname}>
+            {module !== "Véhicules" && (
+              <div
+                className={
+                  module === "Locations"
+                    ? "page-heading locations-page-heading rb-page-heading"
+                    : module === "Réservations"
+                      ? "page-heading vehicle-page-heading reservation-page-heading rb-page-heading"
+                      : module === "Contraventions"
+                        ? "page-heading contravention-page-heading rb-page-heading"
+                        : "page-heading rb-page-heading"
+                }
+              >
+                <div>
+                  <p className="kicker">
+                    <ShinyText text={`HERTZ BÉNIN · ${formatCurrentDate(currentDate)}`} />
+                  </p>
+                  <h1>
+                    <BlurText text={module} />
+                  </h1>
+                  <p>{subtitle}</p>
+                </div>
+                {module === "Locations" && pageActions}
+                {module === "Réservations" && pageActions}
+                {module === "Contraventions" && pageActions}
+                {module === "Agences" && pageActions}
+                {module === "Centres" && pageActions}
+                {module === "Clients" && pageActions}
+                {module === "Commerciaux" && pageActions}
+                {module === "Conducteurs" && pageActions}
+                {/* {showNewButton && (
+                  <button className="primary small" onClick={() => setModal(true)}>
+                    <Icon name="plus" size={17} /> Nouvel enregistrement
+                  </button>
+                )} */}
               </div>
-              {module === "Locations" && pageActions}
-              {module === "Réservations" && pageActions}
-              {module === "Contraventions" && pageActions}
-              {module === "Agences" && pageActions}
-              {module === "Centres" && pageActions}
-              {module === "Clients" && pageActions}
-              {module === "Commerciaux" && pageActions}
-              {module === "Conducteurs" && pageActions}
-              {/* {showNewButton && (
-                <button className="primary small" onClick={() => setModal(true)}>
-                  <Icon name="plus" size={17} /> Nouvel enregistrement
-                </button>
-              )} */}
-            </div>
-          )}
-          <Outlet context={outletContext} />
+            )}
+            <Outlet context={outletContext} />
+          </DashboardMotionStage>
         </div>
       </section>
 
@@ -849,5 +898,6 @@ export default function DashboardLayout() {
         </div>
       )}
     </main>
+    </ClickSpark>
   )
 }

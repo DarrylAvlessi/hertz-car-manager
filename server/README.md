@@ -74,6 +74,27 @@ ajoute uniquement les colonnes manquantes. Elle peut être relancée sans risque
 Elle est distincte de `npm run server:migrate`, qui initialise uniquement une
 base vide.
 
+Pour autoriser les locations sans client sur une base déjà initialisée,
+exécutez également :
+
+```bash
+npm run migrate:optional-location-client
+```
+
+Cette migration idempotente rend nullable `location.id_client`; les nouvelles
+bases reçoivent directement ce schéma via `schema.sql`.
+
+Avant le premier transfert de commercial vers une autre agence, lancez aussi
+la migration d'attribution historique :
+
+```bash
+npm run migrate:commercial-agency-attribution
+```
+
+Elle ajoute l'agence aux sous-locations existantes et initialise l'historique
+d'affectation des commerciaux. Cet historique sert à ventiler les opérations
+de leur fiche PDF par agence sans déplacer celles enregistrées avant un transfert.
+
 Pour mettre à jour le cycle de vie des réservations d'une base existante,
 lancez depuis la racine :
 
@@ -166,6 +187,9 @@ réimportations. N'exécutez pas directement le fichier SQL d'import.
 | `npm run start`   | lance `dist/index.js` (prod)                       |
 | `npm run typecheck` | vérification TypeScript sans émission            |
 | `npm run db:migrate` | initialise (base vide) `schema.sql` + `seed.sql` et ajoute les références manquantes vers les véhicules ; échoue si des historiques orphelins empêchent leur rétablissement (MySQL requis) |
+| `npm run db:migrate-commercial-agency-attribution` | conserve l'agence d'origine sur les locations et sous-locations existantes |
+| `npm run db:migrate-commercial-agency-attribution` | conserve l'agence d'origine sur les locations et sous-locations existantes |
+| `npm run db:migrate-optional-location-client` | rend le client facultatif pour les locations existantes |
 | `npm run db:migrate-reservation-lifecycle` | convertit les statuts de réservation existants et met à jour les triggers/vues pour le nouveau cycle de vie |
 | `npm run db:migrate-reservation-lost-affairs` | crée une affaire perdue lors d'une annulation et prépare son export CSV |
 | `npm run db:migrate-contraventions` | ajoute les colonnes d'import requises par le module Contraventions |

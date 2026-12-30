@@ -1,3 +1,5 @@
+import type { ReactNode } from "react"
+
 import Icon from "./Icon"
 
 export interface DetailField {
@@ -13,6 +15,8 @@ export default function DetailModal({
 
   fields,
 
+  children,
+
   close,
 }: {
   title: string
@@ -20,6 +24,8 @@ export default function DetailModal({
   subtitle?: string
 
   fields: DetailField[]
+
+  children?: ReactNode
 
   close: () => void
 }) {
@@ -50,6 +56,7 @@ export default function DetailModal({
             </div>
           ))}
         </dl>
+        {children}
         <div className="modal-actions">
           <button type="button" className="secondary" onClick={close}>
             Fermer

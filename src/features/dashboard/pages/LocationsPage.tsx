@@ -28,7 +28,7 @@ type Location = {
 
   reference: string
 
-  clientId: number
+  clientId: number | null
 
   vehiculeId: number | null
 
@@ -39,6 +39,8 @@ type Location = {
   sousLocationId?: number
 
   client?: string
+
+  vehicule?: string
 
   commercialId: number | null
 
@@ -369,22 +371,40 @@ export default function LocationsPage() {
 
   const filteredRows = useMemo(() => {
     const needle = query.trim().toLowerCase()
+    const vehiclesById = new Map(
+      vehicles.map((vehicle) => [vehicle.id, vehicle] as const),
+    )
 
-    return rows.filter(
-      (row) =>
-        (!needle ||
-          `${row.reference} ${row.client ?? row.clientId} ${row.immatriculation ?? row.vehiculeId ?? ""} ${row.type} ${row.statut}`
-            .toLowerCase()
-            .includes(needle)) &&
+    return rows.filter((row) => {
+      const vehicle =
+        row.vehiculeId === null ? undefined : vehiclesById.get(row.vehiculeId)
+      const searchableText = [
+        row.reference,
+        row.client,
+        row.clientId,
+        row.vehicule,
+        row.immatriculation,
+        vehicle?.immatriculation,
+        row.vehiculeId,
+        row.type,
+        row.statut,
+      ]
+        .filter((value) => value !== null && value !== undefined && value !== "")
+        .join(" ")
+        .toLowerCase()
+
+      return (
+        (!needle || searchableText.includes(needle)) &&
         (!statusFilter || effectiveStatus(row) === statusFilter) &&
         (!typeFilter || row.type === typeFilter) &&
         (!sourceFilter ||
           (sourceFilter === "sous-location"
             ? row.isSousLocation
             : !row.isSousLocation)) &&
-        matchesDatePeriod(row.dateDebut, datePeriod),
-    )
-  }, [rows, query, statusFilter, typeFilter, sourceFilter, datePeriod])
+        matchesDatePeriod(row.dateDebut, datePeriod)
+      )
+    })
+  }, [rows, vehicles, query, statusFilter, typeFilter, sourceFilter, datePeriod])
 
   const visibleRows = filteredRows.slice(
     (page - 1) * TABLE_PAGE_SIZE,
@@ -415,10 +435,19 @@ export default function LocationsPage() {
     }
 
     try {
+      const parsedClientId = Number(form.clientId)
+      const selectedClientId =
+        Number.isSafeInteger(parsedClientId) && parsedClientId > 0
+          ? parsedClientId
+          : null
+      const clientName =
+        selectedClientId === null ? form.clientId.trim() || null : null
       const body = {
         reference: form.reference || null,
 
-        clientId: Number(form.clientId),
+        clientId: selectedClientId,
+
+        ...(editing && { clientName }),
 
         vehiculeId: Number(form.vehiculeId),
 
@@ -579,7 +608,7 @@ export default function LocationsPage() {
         ? {
             reference: location.reference,
 
-            clientId: String(location.clientId),
+            clientId: location.clientId ? String(location.clientId) : "",
 
             vehiculeId: String(location.vehiculeId),
 
@@ -648,47 +677,51 @@ export default function LocationsPage() {
               location.dateDebut.slice(0, 10) <= exportEndDate,
           )
         : rows
-    const data = selectedRows.map((location) => [
-      location.client ??
-        clients.find((client) => client.id === location.clientId)?.nom ??
-        "",
+    const data = selectedRows.map((location) => {
+      const endDate = location.dateRetourReelle ?? location.dateFin
 
-      location.immatriculation ??
-        vehicles.find((vehicle) => vehicle.id === location.vehiculeId)
-          ?.immatriculation ??
-        "",
+      return [
+        location.client ??
+          clients.find((client) => client.id === location.clientId)?.nom ??
+          "",
 
-      csvDate(location.dateDebut),
+        location.immatriculation ??
+          vehicles.find((vehicle) => vehicle.id === location.vehiculeId)
+            ?.immatriculation ??
+          "",
 
-      csvTime(location.dateDebut),
+        csvDate(location.dateDebut),
 
-      csvDate(location.dateFin),
+        csvTime(location.dateDebut),
 
-      csvTime(location.dateFin),
+        csvDate(endDate),
 
-      rentalDuration(location.dateDebut, location.dateFin),
+        csvTime(endDate),
 
-      location.modePaiement ?? "",
+        rentalDuration(location.dateDebut, endDate),
 
-      location.referenceFacture ?? "",
+        location.modePaiement ?? "",
 
-      csvDate(location.dateFacturation),
+        location.referenceFacture ?? "",
 
-      location.montant,
+        csvDate(location.dateFacturation),
 
-      location.payeImport ?? (location.paye ? "Oui" : "Non"),
+        location.montant,
 
-      csvDate(location.datePaiement),
+        location.payeImport ?? (location.paye ? "Oui" : "Non"),
 
-      commercials.find((commercial) => commercial.id === location.commercialId)
-        ?.nom ?? "",
+        csvDate(location.datePaiement),
 
-      location.observation ?? "",
+        commercials.find((commercial) => commercial.id === location.commercialId)
+          ?.nom ?? "",
 
-      location.type,
+        location.observation ?? "",
 
-      location.statut,
-    ])
+        location.type,
+
+        location.statut,
+      ]
+    })
 
     const suffix =
       exportMode === "range" ? `-${exportStartDate}-au-${exportEndDate}` : ""
@@ -1061,7 +1094,7 @@ export default function LocationsPage() {
         <div>
           <input
             className="table-search"
-            placeholder="Rechercher…"
+            placeholder="Contrat, client ou véhicule…"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
           />
@@ -1098,7 +1131,7 @@ export default function LocationsPage() {
             <option value="EN_COURS">En cours</option>
             <option value="EN_RETARD">En retard</option>
             <option value="EN_PROLONGATION">En prolongation</option>
-            <option value="TERMINEE">Retourné</option>
+            <option value="TERMINEE">Terminée</option>
           </select>
           <button className="primary small" onClick={() => open()}>
             <Icon name="plus" size={17} /> Ajouter
@@ -1444,6 +1477,7 @@ export default function LocationsPage() {
                   required
                   value={form.clientId}
                   onChange={(value) => setForm({ ...form, clientId: value })}
+                  allowCustomValue={Boolean(editing)}
                   options={clients.map((item) => ({
                     value: String(item.id),
                     label: item.nom ?? String(item.id),
@@ -1757,7 +1791,7 @@ export default function LocationsPage() {
               value:
                 detail.client ??
                 clients.find((item) => item.id === detail.clientId)?.nom ??
-                "Client introuvable",
+                "Client non renseigné",
             },
 
             {

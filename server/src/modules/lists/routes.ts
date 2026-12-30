@@ -76,6 +76,10 @@ const commercialSchema = z.object({
   agenceId: z.number().int().positive().nullable().optional(),
 })
 
+const commercialAgencyTransferSchema = z.object({
+  agenceId: z.number().int().positive(),
+})
+
 const commercialCsvSchema = z.object({
   csv: z.string().min(1).max(1_000_000),
 })
@@ -1149,6 +1153,11 @@ export function listsRouter(repos: Repositories, env: Env): Router {
 
   const locationSchema = locationSchemaBase
 
+  const locationUpdateSchema = locationSchemaBase.partial().extend({
+    clientId: z.number().int().positive().nullable().optional(),
+    clientName: z.string().trim().min(1).max(150).nullable().optional(),
+  })
+
   const sousLocationUpdateSchema = z
     .object({
       reference: z.string().trim().min(1).max(30).nullable(),
@@ -1304,6 +1313,20 @@ export function listsRouter(repos: Repositories, env: Env): Router {
     }),
   )
 
+  router.get(
+    "/commerciaux/:id/historique-agences",
+    guard,
+    asyncHandler(async (req, res) => {
+      const id = idParam(req.params.id)
+      const commercial = await repos.commerciaux.get(id)
+      if (!commercial) throw notFound("Commercial introuvable")
+
+      res.json(
+        (await repos.commerciaux.agencyHistory?.(id)) ?? [],
+      )
+    }),
+  )
+
   router.put(
     "/commerciaux/:id",
 
@@ -1329,6 +1352,36 @@ export function listsRouter(repos: Repositories, env: Env): Router {
 
         throw error
       }
+    }),
+  )
+
+  router.post(
+    "/commerciaux/:id/transfert-agence",
+
+    [...guard, validateBody(commercialAgencyTransferSchema)],
+
+    asyncHandler(async (req, res) => {
+      const id = idParam(req.params.id)
+      const commercial = await repos.commerciaux.get(id)
+
+      if (!commercial) throw notFound("Commercial introuvable")
+
+      if (commercial.agenceId === req.body.agenceId) {
+        throw conflict("Le commercial appartient déjà à cette agence")
+      }
+
+      if (!(await repos.agences.get(req.body.agenceId))) {
+        throw notFound("Agence introuvable")
+      }
+
+      const updated = await repos.commerciaux.transferToAgency(
+        id,
+        req.body.agenceId,
+      )
+
+      if (!updated) throw notFound("Commercial introuvable")
+
+      res.json(updated)
     }),
   )
 
@@ -2398,7 +2451,7 @@ export function listsRouter(repos: Repositories, env: Env): Router {
   router.put(
     "/locations/:id",
 
-    [...guard, validateBody(locationSchemaBase.partial())],
+    [...guard, validateBody(locationUpdateSchema)],
 
     asyncHandler(async (req, res) => {
       const id = Number(req.params.id)
@@ -2420,7 +2473,48 @@ export function listsRouter(repos: Repositories, env: Env): Router {
         }
       }
 
-      const updated = await repos.locations.update(id, req.body)
+      const updateInput = { ...req.body }
+      const clientName =
+        typeof updateInput.clientName === "string"
+          ? updateInput.clientName.trim()
+          : ""
+      delete updateInput.clientName
+
+      if (clientName) {
+        const clientNameNormalized = clientNameKey(clientName)
+        const existingClient = (await repos.clients.list()).find((client) =>
+          [
+            client.nom,
+            client.prenom && client.nomFamille
+              ? `${client.prenom} ${client.nomFamille}`
+              : "",
+            client.prenom && client.nomFamille
+              ? `${client.nomFamille} ${client.prenom}`
+              : "",
+          ].some(
+            (name) =>
+              name && clientNameKey(name) === clientNameNormalized,
+          ),
+        )
+        const client =
+          existingClient ??
+          (await repos.clients.create(
+            { nom: clientName, type: "Particulier" },
+            req.user!.id,
+          ))
+        updateInput.clientId = client.id
+      } else if (updateInput.clientId === null) {
+        throw badRequest("Renseignez le nom du client.")
+      }
+
+      if (
+        updateInput.clientId !== undefined &&
+        !(await repos.clients.get(updateInput.clientId))
+      ) {
+        throw notFound("Client introuvable")
+      }
+
+      const updated = await repos.locations.update(id, updateInput)
       if (!updated) throw notFound("Location introuvable")
 
       res.json(updated)

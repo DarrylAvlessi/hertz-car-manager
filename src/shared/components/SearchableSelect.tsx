@@ -14,6 +14,7 @@ interface SearchableSelectProps {
   onChange: (value: string) => void
   placeholder: string
   emptyOptionLabel?: string
+  allowCustomValue?: boolean
   required?: boolean
   disabled?: boolean
   className?: string
@@ -34,6 +35,7 @@ export default function SearchableSelect({
   onChange,
   placeholder,
   emptyOptionLabel,
+  allowCustomValue = false,
   required = false,
   disabled = false,
   className,
@@ -96,9 +98,11 @@ export default function SearchableSelect({
     setQuery(nextQuery)
     setOpen(true)
     setActiveIndex(0)
-    onChange("")
+    onChange(allowCustomValue ? nextQuery : "")
     inputRef.current?.setCustomValidity(
-      nextQuery ? "Sélectionnez une option dans la liste." : "",
+      nextQuery && !allowCustomValue
+        ? "Sélectionnez une option dans la liste."
+        : "",
     )
   }
 
@@ -127,7 +131,9 @@ export default function SearchableSelect({
         required={required && !value}
         className={className}
         placeholder={placeholder}
-        value={open ? query : selected?.label ?? ""}
+        value={
+          open ? query : selected?.label ?? (allowCustomValue ? value : "")
+        }
         onFocus={() => {
           setQuery("")
           setActiveIndex(0)
@@ -185,7 +191,11 @@ export default function SearchableSelect({
             )
           })}
           {filteredOptions.length === 0 && (
-            <p className="searchable-select__empty">Aucun résultat</p>
+            <p className="searchable-select__empty">
+              {allowCustomValue
+                ? "Aucun résultat — la valeur saisie sera conservée."
+                : "Aucun résultat"}
+            </p>
           )}
         </div>
       )}

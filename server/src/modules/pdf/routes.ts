@@ -129,6 +129,8 @@ export function pdfRouter(repos: Repositories, env: Env): Router {
         vehicles,
         clients,
         sousLocations,
+        agencyHistory,
+        agencies,
       ] = await Promise.all([
         repos.locations.list(),
         repos.reservations.fiches(),
@@ -138,7 +140,31 @@ export function pdfRouter(repos: Repositories, env: Env): Router {
         repos.vehicules.list(),
         repos.clients.fiches(),
         repos.sousLocations.list(),
+        repos.commerciaux.agencyHistory?.(id) ?? Promise.resolve([]),
+        repos.agences.list(),
       ])
+      const agencyNameById = new Map(
+        agencies.map((agency) => [agency.id, agency.nom]),
+      )
+      const agencyAtDate = (
+        date: string | null | undefined,
+        snapshotAgencyId?: number | null,
+      ) => {
+        const normalizedDate = String(date ?? "")
+          .replace("T", " ")
+          .slice(0, 19)
+        const assignment = agencyHistory.find(
+          (item) =>
+            normalizedDate >= item.dateDebut &&
+            (item.dateFin === null || normalizedDate < item.dateFin),
+        )
+        const agencyId = snapshotAgencyId ?? assignment?.agenceId
+        return agencyId == null
+          ? "Sans agence"
+          : (agencyNameById.get(agencyId) ??
+              assignment?.agence ??
+              `Agence #${agencyId}`)
+      }
       const vehicleById = new Map(vehicles.map((vehicle) => [vehicle.id, vehicle]))
       const clientById = new Map(clients.map((client) => [client.id, client]))
       const activities = [
@@ -146,6 +172,7 @@ export function pdfRouter(repos: Repositories, env: Env): Router {
           .filter((row) => row.commercialId === id && inReportPeriod(row.dateDebut, debut, fin))
           .map((row) => ({
             type: "Location",
+            agence: agencyAtDate(row.dateDebut, row.agenceId),
             reference: row.reference,
             date: row.dateDebut,
             vehicule: vehicleById.get(row.vehiculeId)?.immatriculation ?? "—",
@@ -157,6 +184,7 @@ export function pdfRouter(repos: Repositories, env: Env): Router {
           .filter((row) => row.commercialId === id && inReportPeriod(row.dateDebut, debut, fin))
           .map((row) => ({
             type: "Sous-location",
+            agence: agencyAtDate(row.dateDebut, row.agenceId),
             reference: row.reference,
             date: row.dateDebut,
             vehicule: row.immatriculation,
@@ -168,6 +196,7 @@ export function pdfRouter(repos: Repositories, env: Env): Router {
           .filter((row) => row.commercialId === id && inReportPeriod(row.dateReservation ?? row.dateDepart, debut, fin))
           .map((row) => ({
             type: "Réservation",
+            agence: agencyAtDate(row.dateReservation ?? row.dateDepart),
             reference: row.reference,
             date: row.dateReservation ?? row.dateDepart,
             vehicule: row.immatriculation,
@@ -181,6 +210,7 @@ export function pdfRouter(repos: Repositories, env: Env): Router {
             const passage = passages.find((item) => item.id === row.passageId)
             return {
               type: "Envoi au garage",
+              agence: agencyAtDate(row.date),
               reference: passage ? `GAR-${passage.id}` : `MVT-${row.id}`,
               date: row.date,
               vehicule:
@@ -202,6 +232,7 @@ export function pdfRouter(repos: Repositories, env: Env): Router {
           .filter((row) => row.type === "SORTIE_INTERNE" && row.commercialId === id && inReportPeriod(row.date, debut, fin))
           .map((row) => ({
             type: "Sortie interne",
+            agence: agencyAtDate(row.date),
             reference: `MVT-${row.id}`,
             date: row.date,
             vehicule:
@@ -216,6 +247,7 @@ export function pdfRouter(repos: Repositories, env: Env): Router {
           .filter((row) => row.commercialId === id && inReportPeriod(row.dateVente, debut, fin))
           .map((row) => ({
             type: "Vente",
+            agence: agencyAtDate(row.dateVente),
             reference: row.numeroVente,
             date: row.dateVente,
             vehicule: vehicleById.get(row.vehiculeId)?.immatriculation ?? "—",

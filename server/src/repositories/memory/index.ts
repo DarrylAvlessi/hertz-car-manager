@@ -31,6 +31,7 @@ import type {
   ClientUpdateInput,
   ClientRepo,
   Commercial,
+  CommercialAgencyAssignment,
   CommercialFiche,
   CommercialInput,
   CommercialRepo,
@@ -1030,6 +1031,8 @@ class MemoryClientRepo implements ClientRepo {
 }
 
 class MemoryCommercialRepo implements CommercialRepo {
+  private agencyAssignments = new Map<number, CommercialAgencyAssignment[]>()
+
   constructor(private data: SeedData) {}
 
   async list(options?: ListOptions): Promise<Commercial[]> {
@@ -1046,6 +1049,66 @@ class MemoryCommercialRepo implements CommercialRepo {
       this.data.commerciaux.find((c) => c.id === id && c.actif !== false) ??
       null
     )
+  }
+
+  async transferToAgency(
+    id: number,
+    agenceId: number,
+  ): Promise<Commercial | null> {
+    const commercial = await this.get(id)
+    if (!commercial) return null
+    const agence = this.data.agences.find((item) => item.id === agenceId)
+    if (!agence) return null
+    const assignments = await this.agencyHistory(id)
+    const now = localDateTimeNow()
+    const currentAssignment = assignments.find((item) => item.dateFin === null)
+    if (currentAssignment) {
+      currentAssignment.dateFin = now
+    }
+
+    for (const location of this.data.locations) {
+      if (location.commercialId === id && location.agenceId == null) {
+        location.agenceId = commercial.agenceId ?? null
+      }
+    }
+    for (const location of this.data.sousLocations) {
+      if (location.commercialId === id && location.agenceId == null) {
+        location.agenceId = commercial.agenceId ?? null
+      }
+    }
+
+    assignments.push({
+      agenceId,
+      agence: agence.nom,
+      dateDebut: now,
+      dateFin: null,
+    })
+    this.agencyAssignments.set(id, assignments)
+    commercial.agenceId = agenceId
+    commercial.agence = agence?.nom ?? null
+    commercial.codeAgence = agence?.code ?? null
+    return commercial
+  }
+
+  async agencyHistory(id: number): Promise<CommercialAgencyAssignment[]> {
+    const savedAssignments = this.agencyAssignments.get(id)
+    if (savedAssignments) return savedAssignments.map((item) => ({ ...item }))
+
+    const commercial = await this.get(id)
+    if (commercial?.agenceId == null) return []
+    const agence = this.data.agences.find(
+      (item) => item.id === commercial.agenceId,
+    )
+    if (!agence) return []
+
+    return [
+      {
+        agenceId: agence.id,
+        agence: agence.nom,
+        dateDebut: "1970-01-01 00:00:00",
+        dateFin: null,
+      },
+    ]
   }
 
   async fiches(): Promise<CommercialFiche[]> {
@@ -1439,7 +1502,9 @@ function toFiche(
   return {
     ...l,
 
-    client: clients.find((c) => c.id === l.clientId)?.nom ?? "?",
+    client:
+      clients.find((c) => c.id === l.clientId)?.nom ??
+      "Client non renseigné",
 
     vehicule:
       vehicules.find((v) => v.id === l.vehiculeId)?.marqueModele ??
@@ -1526,6 +1591,11 @@ class MemoryLocationRepo implements LocationRepo {
       vehiculeId: input.vehiculeId,
 
       commercialId: input.commercialId ?? null,
+
+      agenceId:
+        this.data.commerciaux.find(
+          (commercial) => commercial.id === input.commercialId,
+        )?.agenceId ?? null,
 
       type: input.type,
 
@@ -2011,9 +2081,12 @@ class MemorySousLocationRepo implements SousLocationRepo {
         input.reference?.trim() ||
         `SLOC-${String(Date.now()).slice(-5)}`,
       immatriculation: vehicle.immatriculation,
+      agenceId:
+        this.data.commerciaux.find(
+          (commercial) => commercial.id === input.commercialId,
+        )?.agenceId ?? null,
       dateRetourReelle:
-        input.dateRetourReelle ??
-        (input.statut === "TERMINEE" ? input.dateFin : null),
+        input.statut === "TERMINEE" ? input.dateFin : null,
     }
     this.data.sousLocations.push(location)
     this.addRentalMovements(location)
@@ -2747,7 +2820,7 @@ class MemoryMouvementRepo implements MouvementRepo {
 
     typeLocation?: Location["type"]
 
-    clientId?: number
+    clientId?: number | null
 
     commercialId?: number
 
@@ -2848,24 +2921,24 @@ class MemoryMouvementRepo implements MouvementRepo {
     }
 
     if (input.statut === "MISE_EN_LOCATION") {
-      const client =
-        this.data.clients.find((item) => item.id === input.clientId) ??
-        this.data.clients[0]
-
-      if (!client)
-        throw new Error("Aucun client disponible pour créer la location")
-
       const location: Location = {
         id: Math.max(0, ...this.data.locations.map((item) => item.id)) + 1,
 
         reference: `LOC-${String(Date.now()).slice(-5)}`,
 
-        clientId: client.id,
+        clientId: input.clientId ?? null,
 
         vehiculeId: input.vehiculeId,
 
         commercialId:
           input.commercialId ?? this.data.commerciaux[0]?.id ?? null,
+
+        agenceId:
+          this.data.commerciaux.find(
+            (commercial) =>
+              commercial.id ===
+              (input.commercialId ?? this.data.commerciaux[0]?.id),
+          )?.agenceId ?? null,
 
         type: input.typeLocation ?? "Courte durée",
 
